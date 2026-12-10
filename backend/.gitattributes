@@ -1,2 +1,9 @@
+
+# Default: use LF for text files
+* text=auto eol=lf
+
+# Maven Wrapper shell script
 /mvnw text eol=lf
+
+# Windows command scripts
 *.cmd text eol=crlf

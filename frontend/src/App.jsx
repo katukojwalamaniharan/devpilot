@@ -18,6 +18,7 @@ function App() {
     const [question, setQuestion] = useState('')
     const [isChatting, setIsChatting] = useState(false)
     const [isIndexing, setIsIndexing] = useState(false)
+    const [indexedRepoIds, setIndexedRepoIds] = useState([])
     const [chatError, setChatError] = useState('')
     const messagesEndRef = useRef(null)
 
@@ -44,6 +45,12 @@ function App() {
 
     const selectedRepo = repos.find((repo) => repo.id === selectedRepoId)
 
+    function markIndexed(repoId) {
+        setIndexedRepoIds((previous) =>
+            previous.includes(repoId) ? previous : [...previous, repoId],
+        )
+    }
+
     function selectRepo(repo) {
         if (isIndexing) {
             return
@@ -61,6 +68,7 @@ function App() {
         }
         setSelectedRepoId(null)
         setView('add')
+        setRepoUrl('')
         setMessages([])
         setAddError('')
     }
@@ -115,6 +123,7 @@ function App() {
                 )
             }
             const result = await indexResponse.json()
+            markIndexed(repo.id)
 
             setRepoUrl('')
             setMessages([
@@ -149,6 +158,7 @@ function App() {
                 throw new Error('Indexing failed. Check the backend log.')
             }
             const result = await response.json()
+            markIndexed(selectedRepoId)
 
             setMessages((previous) => [
                 ...previous,
@@ -414,7 +424,11 @@ function App() {
                                 disabled={isIndexing || isChatting}
                                 className="shrink-0 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-60"
                             >
-                                {isIndexing ? 'Indexing...' : 'Index repo'}
+                                {isIndexing
+                                    ? 'Indexing...'
+                                    : indexedRepoIds.includes(selectedRepoId)
+                                        ? 'Re-index repo'
+                                        : 'Index repo'}
                             </button>
                         </div>
 

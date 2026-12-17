@@ -78,7 +78,7 @@ public class IndexingService {
             throw exception;
         }
         vectorStore.delete(
-                "repoId == " + repoId + " && indexRunId != '" + indexRunId + "'");
+                "repoId == " + repoId + " and indexRunId != '" + indexRunId + "'");
 
         return new IndexResult(
                 repoId,

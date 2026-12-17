@@ -8,30 +8,61 @@ function repoParts(githubUrl) {
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080'
 
-function csrfToken() {
-    return document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('XSRF-TOKEN='))
-        ?.split('=')[1]
+// In production the frontend (Vercel) and backend (Render) are different
+// domains, so the browser will not let this page read the backend's
+// XSRF-TOKEN cookie. Fetch the token from the backend instead and keep
+// it in memory for POST requests.
+let cachedCsrfToken = null
+
+async function csrfToken(forceRefresh = false) {
+    if (cachedCsrfToken && !forceRefresh) {
+        return cachedCsrfToken
+    }
+    try {
+        const response = await fetch(`${API_BASE}/api/auth/csrf`, {
+            credentials: 'include',
+        })
+        if (!response.ok) {
+            return null
+        }
+        const data = await response.json()
+        cachedCsrfToken = data.token || null
+    } catch {
+        cachedCsrfToken = null
+    }
+    return cachedCsrfToken
 }
 
 async function apiFetch(path, options = {}) {
     const method = options.method || 'GET'
-    const headers = { ...options.headers }
 
-    if (method !== 'GET') {
-        const token = csrfToken()
-        if (token) {
-            headers['X-XSRF-TOKEN'] = decodeURIComponent(token)
+    async function send(token) {
+        const headers = { ...options.headers }
+        if (method !== 'GET' && token) {
+            headers['X-XSRF-TOKEN'] = token
+        }
+        return fetch(`${API_BASE}${path}`, {
+            ...options,
+            method,
+            headers,
+            credentials: 'include',
+        })
+    }
+
+    const token = method === 'GET' ? null : await csrfToken()
+    const response = await send(token)
+
+    // A 403 on a POST usually means the token rotated (for example after
+    // login). The request was blocked before running, so fetch a fresh
+    // token and retry once.
+    if (method !== 'GET' && response.status === 403) {
+        const freshToken = await csrfToken(true)
+        if (freshToken && freshToken !== token) {
+            return send(freshToken)
         }
     }
 
-    return fetch(`${API_BASE}${path}`, {
-        ...options,
-        method,
-        headers,
-        credentials: 'include',
-    })
+    return response
 }
 
 function App() {

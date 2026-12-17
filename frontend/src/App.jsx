@@ -549,7 +549,7 @@ function App() {
                     <span className="leading-tight">
                         <span className="block text-lg font-semibold">DevPilot</span>
                         <span className="hidden text-xs text-zinc-500 sm:block">
-                            Chat with any codebase
+                            Chat with any repository
                         </span>
                     </span>
                 </div>
@@ -766,7 +766,7 @@ function App() {
                     <main className="flex flex-1 items-center justify-center p-6">
                         <div className="w-full max-w-2xl">
                             <h1 className="text-center text-3xl font-semibold">
-                                Chat with any codebase
+                                Chat with any repository
                             </h1>
                             <p className="mt-2 text-center text-zinc-500">
                                 Paste a GitHub repo URL. DevPilot indexes it, then answers

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -71,12 +72,14 @@ public class ChatController {
     @PostMapping("/{id}/chat")
     public AskResponse chat(@AuthenticationPrincipal OAuth2User oauthUser,
                             @PathVariable Long id,
+                            @RequestHeader(value = "X-Gemini-Api-Key", required = false)
+                            String geminiApiKey,
                             @Valid @RequestBody ChatRequest request) {
         GitHubRepo repo = ownedRepo(oauthUser, id);
         if (request.chatId() != null) {
             chatHistoryService.getSession(repo, request.chatId());
         }
-        ChatResponse response = chatService.ask(id, request.question());
+        ChatResponse response = chatService.ask(id, request.question(), geminiApiKey);
         ChatSession session = chatHistoryService.resolveSession(
                 repo, request.chatId(), request.question());
         chatHistoryService.saveExchange(session, request.question(), response);

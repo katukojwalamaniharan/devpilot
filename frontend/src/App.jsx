@@ -131,6 +131,10 @@ async function apiFetch(path, options = {}) {
 
     async function send(token) {
         const headers = { ...options.headers }
+        const geminiKey = localStorage.getItem('devpilot.geminiApiKey')
+        if (geminiKey) {
+            headers['X-Gemini-Api-Key'] = geminiKey
+        }
         if (method !== 'GET' && token) {
             headers['X-XSRF-TOKEN'] = token
         }
@@ -182,6 +186,10 @@ function App() {
     })
     const [chatError, setChatError] = useState('')
     const [user, setUser] = useState(null)
+    const [geminiKeyInput, setGeminiKeyInput] = useState(
+        () => localStorage.getItem('devpilot.geminiApiKey') || '',
+    )
+    const [geminiKeySaved, setGeminiKeySaved] = useState(false)
     const [isCheckingAuth, setIsCheckingAuth] = useState(true)
     const messagesEndRef = useRef(null)
     const selectRepoRef = useRef(null)
@@ -877,10 +885,59 @@ function App() {
                             </dl>
 
                             <h2 className="mt-10 font-semibold">Settings</h2>
-                            <p className="mt-3 text-sm leading-6 text-zinc-600">
+
+                            <h3 className="mt-6 text-sm font-semibold">
+                                Your Gemini API key (optional)
+                            </h3>
+                            <p className="mt-2 text-sm leading-6 text-zinc-600">
+                                Add your own free Gemini key so indexing and chat
+                                use your quota. It is stored only in this browser,
+                                never on our server.{' '}
+                                <a
+                                    href="https://aistudio.google.com/apikey"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="font-medium text-zinc-900 underline"
+                                >
+                                    Get a free key
+                                </a>
+                            </p>
+                            <div className="mt-3 flex gap-2">
+                                <input
+                                    type="password"
+                                    value={geminiKeyInput}
+                                    onChange={(event) => {
+                                        setGeminiKeyInput(event.target.value)
+                                        setGeminiKeySaved(false)
+                                    }}
+                                    placeholder="Paste Gemini API key"
+                                    className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const key = geminiKeyInput.trim()
+                                        if (key) {
+                                            localStorage.setItem('devpilot.geminiApiKey', key)
+                                        } else {
+                                            localStorage.removeItem('devpilot.geminiApiKey')
+                                        }
+                                        setGeminiKeySaved(true)
+                                    }}
+                                    className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700"
+                                >
+                                    Save
+                                </button>
+                            </div>
+                            {geminiKeySaved && (
+                                <p className="mt-2 text-sm text-green-700">
+                                    Saved in this browser.
+                                </p>
+                            )}
+
+                            <p className="mt-6 text-sm leading-6 text-zinc-600">
                                 DevPilot is connected to GitHub with basic profile
-                                permission only. Private repository access is planned
-                                next and will ask for your approval again.
+                                permission only.
                             </p>
                             <button
                                 type="button"

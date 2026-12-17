@@ -14,6 +14,7 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,6 +45,7 @@ public class IndexingController {
     @PostMapping("/{id}/index")
     public IndexingService.IndexResult indexRepo(
             @AuthenticationPrincipal OAuth2User oauthUser,
+            @RequestHeader(value = "X-Gemini-Api-Key", required = false) String geminiApiKey,
             @PathVariable Long id) {
         AppUser owner = appUserService.syncCurrentUser(oauthUser);
         gitHubRepoService.getOwnedRepo(id, owner);
@@ -53,7 +55,7 @@ public class IndexingController {
         String accessToken = authorizedClient == null
                 ? null
                 : authorizedClient.getAccessToken().getTokenValue();
-        return indexingService.indexRepo(id, accessToken);
+        return indexingService.indexRepo(id, accessToken, geminiApiKey);
     }
 
     @ExceptionHandler(Exception.class)

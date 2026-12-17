@@ -1,15 +1,18 @@
 package com.maniharanchary.devpilot.indexing;
 
+import com.maniharanchary.devpilot.ai.GeminiByokService;
 import com.maniharanchary.devpilot.repo.GitHubRepo;
 import com.maniharanchary.devpilot.repo.GitHubRepoRepository;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,15 +26,21 @@ public class IndexingService {
     private final GitHubClient gitHubClient;
     private final CodeChunker codeChunker;
     private final VectorStore vectorStore;
+    private final JdbcTemplate jdbcTemplate;
+    private final GeminiByokService geminiByokService;
 
     public IndexingService(GitHubRepoRepository repoRepository,
                            GitHubClient gitHubClient,
                            CodeChunker codeChunker,
-                           VectorStore vectorStore) {
+                           VectorStore vectorStore,
+                           JdbcTemplate jdbcTemplate,
+                           GeminiByokService geminiByokService) {
         this.repoRepository = repoRepository;
         this.gitHubClient = gitHubClient;
         this.codeChunker = codeChunker;
         this.vectorStore = vectorStore;
+        this.jdbcTemplate = jdbcTemplate;
+        this.geminiByokService = geminiByokService;
     }
 
     public IndexResult indexRepo(Long repoId) {
@@ -39,6 +48,10 @@ public class IndexingService {
     }
 
     public IndexResult indexRepo(Long repoId, String accessToken) {
+        return indexRepo(repoId, accessToken, null);
+    }
+
+    public IndexResult indexRepo(Long repoId, String accessToken, String geminiApiKey) {
         List<RepoFile> repoFiles = fetchRepoFiles(repoId, accessToken);
         List<Document> documents = new ArrayList<>();
         int totalCharacters = 0;
@@ -67,7 +80,11 @@ public class IndexingService {
 
         vectorStore.delete("repoId == " + repoId);
 
-        addInBatches(documents);
+        if (geminiApiKey == null || geminiApiKey.isBlank()) {
+            addInBatches(documents);
+        } else {
+            addInBatchesWithUserKey(documents, repoId, geminiApiKey);
+        }
 
         return new IndexResult(
                 repoId,
@@ -97,6 +114,58 @@ public class IndexingService {
                 }
             }
         }
+    }
+
+    // BYOK path: embed with the user's own Gemini key and insert directly
+    // into the same vector_store table Spring AI uses.
+    private void addInBatchesWithUserKey(List<Document> documents, Long repoId, String apiKey) {
+        int batchSize = 40;
+        for (int start = 0; start < documents.size(); start += batchSize) {
+            int end = Math.min(start + batchSize, documents.size());
+            List<Document> batch = documents.subList(start, end);
+            List<float[]> embeddings = geminiByokService.embedAll(
+                    apiKey, batch.stream().map(Document::getText).toList());
+
+            for (int i = 0; i < batch.size(); i++) {
+                Document document = batch.get(i);
+                String metadata = "{\"repoId\": " + repoId
+                        + ", \"filePath\": \"" + escapeJson(
+                        String.valueOf(document.getMetadata().get("filePath"))) + "\""
+                        + ", \"chunkIndex\": " + document.getMetadata().get("chunkIndex") + "}";
+                jdbcTemplate.update(
+                        "INSERT INTO vector_store (id, content, metadata, embedding) "
+                                + "VALUES (?::uuid, ?, ?::json, ?::vector)",
+                        UUID.randomUUID().toString(),
+                        document.getText(),
+                        metadata,
+                        toVectorLiteral(embeddings.get(i)));
+            }
+            log.info("Indexed chunks {} of {} (user key)", end, documents.size());
+
+            if (end < documents.size()) {
+                try {
+                    Thread.sleep(30_000);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Indexing was interrupted", exception);
+                }
+            }
+        }
+    }
+
+    static String toVectorLiteral(float[] embedding) {
+        StringBuilder builder = new StringBuilder("[");
+        for (int i = 0; i < embedding.length; i++) {
+            if (i > 0) {
+                builder.append(',');
+            }
+            builder.append(embedding[i]);
+        }
+        return builder.append(']').toString();
+    }
+
+    private String escapeJson(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     public List<String> fetchFilePaths(Long repoId, String accessToken) {

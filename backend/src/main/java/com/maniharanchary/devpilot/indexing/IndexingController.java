@@ -10,7 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
-import org.springframework.security.oauth2.client.annotation.RegisteredOAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,24 +29,27 @@ public class IndexingController {
     private final IndexingService indexingService;
     private final GitHubRepoService gitHubRepoService;
     private final AppUserService appUserService;
+    private final OAuth2AuthorizedClientService authorizedClientService;
 
     public IndexingController(IndexingService indexingService,
                               GitHubRepoService gitHubRepoService,
-                              AppUserService appUserService) {
+                              AppUserService appUserService,
+                              OAuth2AuthorizedClientService authorizedClientService) {
         this.indexingService = indexingService;
         this.gitHubRepoService = gitHubRepoService;
         this.appUserService = appUserService;
+        this.authorizedClientService = authorizedClientService;
     }
 
     @PostMapping("/{id}/index")
     public IndexingService.IndexResult indexRepo(
             @AuthenticationPrincipal OAuth2User oauthUser,
-            @RegisteredOAuth2AuthorizedClient(value = "github", required = false)
-            OAuth2AuthorizedClient authorizedClient,
             @PathVariable Long id) {
         AppUser owner = appUserService.syncCurrentUser(oauthUser);
         gitHubRepoService.getOwnedRepo(id, owner);
 
+        OAuth2AuthorizedClient authorizedClient = authorizedClientService
+                .loadAuthorizedClient("github", oauthUser.getName());
         String accessToken = authorizedClient == null
                 ? null
                 : authorizedClient.getAccessToken().getTokenValue();

@@ -6,7 +6,7 @@ function repoParts(githubUrl) {
     return { owner, name: name || path }
 }
 
-const API_BASE = 'http://localhost:8080'
+const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080'
 
 function csrfToken() {
     return document.cookie
@@ -419,7 +419,7 @@ function App() {
                     ) : (
                         !isCheckingAuth && (
                             <a
-                                href="http://localhost:8080/oauth2/authorization/github"
+                                href={`${API_BASE}/oauth2/authorization/github`}
                                 className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700"
                             >
                                 Login with GitHub
@@ -617,7 +617,7 @@ function App() {
                             ) : !user ? (
                                 <div className="mt-6 text-center">
                                     <a
-                                        href="http://localhost:8080/oauth2/authorization/github"
+                                        href={`${API_BASE}/oauth2/authorization/github`}
                                         className="inline-block rounded-xl bg-zinc-900 px-5 py-3 font-medium text-white hover:bg-zinc-700"
                                     >
                                         Login with GitHub

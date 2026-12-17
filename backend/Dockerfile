@@ -3,7 +3,7 @@ FROM eclipse-temurin:27-jdk AS build
 WORKDIR /app
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-RUN ./mvnw -q dependency:go-offline -DskipTests || true
+RUN chmod +x mvnw && ./mvnw -q dependency:go-offline -DskipTests || true
 COPY src src
 RUN ./mvnw -q package -DskipTests
 

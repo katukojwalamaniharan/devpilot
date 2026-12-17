@@ -17,10 +17,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @RestController
 @RequestMapping("/api/repos")
 public class IndexingController {
+
+    private static final Logger log = LoggerFactory.getLogger(IndexingController.class);
 
     private final IndexingService indexingService;
     private final GitHubRepoService gitHubRepoService;
@@ -45,6 +49,16 @@ public class IndexingController {
 
         String accessToken = authorizedClient.getAccessToken().getTokenValue();
         return indexingService.indexRepo(id, accessToken);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, String>> handleIndexingError(Exception exception) {
+        log.error("Indexing failed", exception);
+        String message = exception.getMessage();
+        return ResponseEntity
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Map.of("error",
+                        "Indexing failed: " + (message == null ? exception.getClass().getSimpleName() : message)));
     }
 
     @ExceptionHandler(RepoNotFoundException.class)

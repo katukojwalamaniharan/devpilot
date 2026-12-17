@@ -72,7 +72,6 @@ public class ChatService {
         SearchRequest request = SearchRequest.builder()
                 .query(question)
                 .topK(TOP_K)
-                .similarityThreshold(0.3)
                 .filterExpression("repoId == " + repoId)
                 .build();
 

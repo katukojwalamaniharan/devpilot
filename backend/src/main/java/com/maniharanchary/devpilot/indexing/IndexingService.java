@@ -10,7 +10,6 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,7 +40,6 @@ public class IndexingService {
 
     public IndexResult indexRepo(Long repoId, String accessToken) {
         List<RepoFile> repoFiles = fetchRepoFiles(repoId, accessToken);
-        String indexRunId = UUID.randomUUID().toString();
         List<Document> documents = new ArrayList<>();
         int totalCharacters = 0;
 
@@ -59,8 +57,7 @@ public class IndexingService {
                         Map.of(
                                 "repoId", repoId,
                                 "filePath", chunk.filePath(),
-                                "chunkIndex", chunk.chunkIndex(),
-                                "indexRunId", indexRunId
+                                "chunkIndex", chunk.chunkIndex()
                         )
                 );
 

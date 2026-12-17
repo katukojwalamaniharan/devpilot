@@ -408,8 +408,9 @@ function App() {
                 { method: 'POST' },
             )
             if (!indexResponse.ok) {
+                const errorData = await indexResponse.json().catch(() => ({}))
                 throw new Error(
-                    'Repo saved, but indexing failed. Check the backend log.',
+                    errorData.error || 'Repo saved, but indexing failed.',
                 )
             }
             const result = await indexResponse.json()
@@ -445,7 +446,8 @@ function App() {
                 { method: 'POST' },
             )
             if (!response.ok) {
-                throw new Error('Indexing failed. Check the backend log.')
+                const errorData = await response.json().catch(() => ({}))
+                throw new Error(errorData.error || 'Indexing failed.')
             }
             const result = await response.json()
             markIndexed(selectedRepoId)

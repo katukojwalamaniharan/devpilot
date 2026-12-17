@@ -1,27 +1,35 @@
 package com.maniharanchary.devpilot.repo;
 
+import java.util.List;
+
+import com.maniharanchary.devpilot.auth.AppUser;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 @Service
 public class GitHubRepoService {
+
     private final GitHubRepoRepository repository;
 
     public GitHubRepoService(GitHubRepoRepository repository) {
         this.repository = repository;
     }
 
-    public GitHubRepo addRepo(String gitHubRepo){
-        String trimmedUrl = gitHubRepo.trim();
-        if(repository.existsByGithubUrl(trimmedUrl)){
+    public GitHubRepo addRepo(String githubUrl, AppUser owner) {
+        String trimmedUrl = githubUrl.trim().replaceAll("/$", "");
+
+        if (repository.existsByGithubUrlAndOwner(trimmedUrl, owner)) {
             throw new DuplicateRepoException(trimmedUrl);
         }
-        return repository.save(new GitHubRepo(trimmedUrl));
+
+        return repository.save(new GitHubRepo(trimmedUrl, owner));
     }
 
-    public List<GitHubRepo> listRepos(){
-        return repository.findAll();
+    public List<GitHubRepo> listRepos(AppUser owner) {
+        return repository.findByOwnerOrderByCreatedAtAsc(owner);
     }
 
-
+    public GitHubRepo getOwnedRepo(Long repoId, AppUser owner) {
+        return repository.findByIdAndOwner(repoId, owner)
+                .orElseThrow(() -> new RepoNotFoundException(repoId));
+    }
 }

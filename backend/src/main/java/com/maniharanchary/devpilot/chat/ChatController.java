@@ -2,12 +2,16 @@ package com.maniharanchary.devpilot.chat;
 
 import java.util.Map;
 
+import com.maniharanchary.devpilot.auth.AppUser;
+import com.maniharanchary.devpilot.auth.AppUserService;
+import com.maniharanchary.devpilot.repo.GitHubRepoService;
 import com.maniharanchary.devpilot.repo.RepoNotFoundException;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,18 +21,27 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/repos")
-@CrossOrigin(origins = "http://localhost:5173")
 public class ChatController {
 
     private final ChatService chatService;
+    private final GitHubRepoService gitHubRepoService;
+    private final AppUserService appUserService;
 
-    public ChatController(ChatService chatService) {
+    public ChatController(ChatService chatService,
+                          GitHubRepoService gitHubRepoService,
+                          AppUserService appUserService) {
         this.chatService = chatService;
+        this.gitHubRepoService = gitHubRepoService;
+        this.appUserService = appUserService;
     }
 
     @PostMapping("/{id}/chat")
-    public ChatResponse chat(@PathVariable Long id,
+    public ChatResponse chat(@AuthenticationPrincipal OAuth2User oauthUser,
+                             @PathVariable Long id,
                              @Valid @RequestBody ChatRequest request) {
+        AppUser owner = appUserService.syncCurrentUser(oauthUser);
+        gitHubRepoService.getOwnedRepo(id, owner);
+
         return chatService.ask(id, request.question());
     }
 

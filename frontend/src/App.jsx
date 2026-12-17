@@ -6,6 +6,34 @@ function repoParts(githubUrl) {
     return { owner, name: name || path }
 }
 
+const API_BASE = 'http://localhost:8080'
+
+function csrfToken() {
+    return document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('XSRF-TOKEN='))
+        ?.split('=')[1]
+}
+
+async function apiFetch(path, options = {}) {
+    const method = options.method || 'GET'
+    const headers = { ...options.headers }
+
+    if (method !== 'GET') {
+        const token = csrfToken()
+        if (token) {
+            headers['X-XSRF-TOKEN'] = decodeURIComponent(token)
+        }
+    }
+
+    return fetch(`${API_BASE}${path}`, {
+        ...options,
+        method,
+        headers,
+        credentials: 'include',
+    })
+}
+
 function App() {
     const [repos, setRepos] = useState([])
     const [selectedRepoId, setSelectedRepoId] = useState(null)
@@ -20,12 +48,26 @@ function App() {
     const [isIndexing, setIsIndexing] = useState(false)
     const [indexedRepoIds, setIndexedRepoIds] = useState([])
     const [chatError, setChatError] = useState('')
+    const [user, setUser] = useState(null)
+    const [isCheckingAuth, setIsCheckingAuth] = useState(true)
     const messagesEndRef = useRef(null)
 
     useEffect(() => {
-        async function loadRepos() {
+        async function loadCurrentUserAndRepos() {
             try {
-                const response = await fetch('http://localhost:8080/api/repos')
+                const meResponse = await apiFetch('/api/auth/me')
+                if (meResponse.status === 401) {
+                    setUser(null)
+                    return
+                }
+                if (!meResponse.ok) {
+                    throw new Error('Could not check login')
+                }
+
+                const currentUser = await meResponse.json()
+                setUser(currentUser)
+
+                const response = await apiFetch('/api/repos')
                 if (!response.ok) {
                     throw new Error('Could not load repos')
                 }
@@ -33,10 +75,12 @@ function App() {
                 setRepos(data)
             } catch {
                 setReposError('Could not load repos. Is the backend running?')
+            } finally {
+                setIsCheckingAuth(false)
             }
         }
 
-        loadRepos()
+        loadCurrentUserAndRepos()
     }, [])
 
     useEffect(() => {
@@ -97,7 +141,7 @@ function App() {
 
             if (!repo) {
                 setAddStatus('adding')
-                const response = await fetch('http://localhost:8080/api/repos', {
+                const response = await apiFetch('/api/repos', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ githubUrl: url }),
@@ -113,8 +157,8 @@ function App() {
             setSelectedRepoId(repo.id)
             setAddStatus('indexing')
 
-            const indexResponse = await fetch(
-                `http://localhost:8080/api/repos/${repo.id}/index`,
+            const indexResponse = await apiFetch(
+                `/api/repos/${repo.id}/index`,
                 { method: 'POST' },
             )
             if (!indexResponse.ok) {
@@ -150,8 +194,8 @@ function App() {
         setIsIndexing(true)
 
         try {
-            const response = await fetch(
-                `http://localhost:8080/api/repos/${selectedRepoId}/index`,
+            const response = await apiFetch(
+                `/api/repos/${selectedRepoId}/index`,
                 { method: 'POST' },
             )
             if (!response.ok) {
@@ -191,8 +235,8 @@ function App() {
         setIsChatting(true)
 
         try {
-            const response = await fetch(
-                `http://localhost:8080/api/repos/${selectedRepoId}/chat`,
+            const response = await apiFetch(
+                `/api/repos/${selectedRepoId}/chat`,
                 {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -215,6 +259,19 @@ function App() {
         }
     }
 
+    async function handleLogout() {
+        try {
+            await apiFetch('/api/auth/logout', { method: 'POST' })
+        } finally {
+            setUser(null)
+            setRepos([])
+            setSelectedRepoId(null)
+            setMessages([])
+            setView('add')
+            setReposError('')
+        }
+    }
+
     const isBusy = addStatus !== 'idle'
 
     return (
@@ -225,6 +282,38 @@ function App() {
           <span className="hidden text-sm text-zinc-500 sm:block">
             Chat with any codebase
           </span>
+                    {user ? (
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => setView('profile')}
+                                className="flex items-center gap-2 text-sm text-zinc-700 hover:text-zinc-900"
+                            >
+                                <img
+                                    src={user.avatarUrl}
+                                    alt=""
+                                    className="h-7 w-7 rounded-full"
+                                />
+                                <span className="hidden sm:block">{user.login}</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                className="text-sm text-zinc-600 hover:text-zinc-900"
+                            >
+                                Logout
+                            </button>
+                        </>
+                    ) : (
+                        !isCheckingAuth && (
+                            <a
+                                href="http://localhost:8080/oauth2/authorization/github"
+                                className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700"
+                            >
+                                Login with GitHub
+                            </a>
+                        )
+                    )}
                     <button
                         type="button"
                         onClick={() => setView('about')}
@@ -278,7 +367,9 @@ function App() {
                         <p className="mt-3 text-sm text-red-600">{reposError}</p>
                     ) : repos.length === 0 ? (
                         <p className="mt-3 text-sm text-zinc-500">
-                            No repos yet. Add one to start.
+                            {user
+                                ? 'No repos yet. Add one to start.'
+                                : 'Login to see your repos.'}
                         </p>
                     ) : (
                         <div className="mt-3 flex min-h-0 flex-col gap-1 overflow-y-auto">
@@ -313,13 +404,24 @@ function App() {
                         </div>
                     )}
 
-                    <button
-                        type="button"
-                        onClick={() => setView('about')}
-                        className="mt-auto pt-4 text-left text-sm text-zinc-600 hover:text-zinc-900"
-                    >
-                        About
-                    </button>
+                    <div className="mt-auto flex flex-col items-start gap-2 pt-4">
+                        {user && (
+                            <button
+                                type="button"
+                                onClick={() => setView('profile')}
+                                className="text-left text-sm text-zinc-600 hover:text-zinc-900"
+                            >
+                                Profile &amp; Settings
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setView('about')}
+                            className="text-left text-sm text-zinc-600 hover:text-zinc-900"
+                        >
+                            About
+                        </button>
+                    </div>
                 </aside>
 
                 {view === 'add' ? (
@@ -333,36 +435,119 @@ function App() {
                                 questions with sources.
                             </p>
 
-                            <form
-                                onSubmit={handleAddAndIndex}
-                                className="mt-6 flex flex-col gap-2 sm:flex-row"
-                            >
-                                <input
-                                    type="url"
-                                    value={repoUrl}
-                                    onChange={(event) => setRepoUrl(event.target.value)}
-                                    placeholder="Enter GitHub URL..."
-                                    disabled={isBusy}
-                                    className="flex-1 rounded-xl border border-zinc-300 bg-white px-4 py-3 outline-none focus:border-zinc-900 disabled:opacity-60"
-                                />
-                                <button
-                                    type="submit"
-                                    disabled={isBusy}
-                                    className="rounded-xl bg-zinc-900 px-5 py-3 font-medium text-white hover:bg-zinc-700 disabled:opacity-60"
+                            {isCheckingAuth ? (
+                                <p className="mt-6 text-center text-zinc-500">
+                                    Checking login...
+                                </p>
+                            ) : !user ? (
+                                <div className="mt-6 text-center">
+                                    <a
+                                        href="http://localhost:8080/oauth2/authorization/github"
+                                        className="inline-block rounded-xl bg-zinc-900 px-5 py-3 font-medium text-white hover:bg-zinc-700"
+                                    >
+                                        Login with GitHub
+                                    </a>
+                                    <p className="mt-3 text-sm text-zinc-500">
+                                        Login to save repos and keep your chats private.
+                                    </p>
+                                </div>
+                            ) : (
+                                <form
+                                    onSubmit={handleAddAndIndex}
+                                    className="mt-6 flex flex-col gap-2 sm:flex-row"
                                 >
-                                    {addStatus === 'adding'
-                                        ? 'Adding...'
-                                        : addStatus === 'indexing'
-                                            ? 'Indexing...'
-                                            : 'Add & Index'}
-                                </button>
-                            </form>
+                                    <input
+                                        type="url"
+                                        value={repoUrl}
+                                        onChange={(event) => setRepoUrl(event.target.value)}
+                                        placeholder="Enter GitHub URL..."
+                                        disabled={isBusy}
+                                        className="flex-1 rounded-xl border border-zinc-300 bg-white px-4 py-3 outline-none focus:border-zinc-900 disabled:opacity-60"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={isBusy}
+                                        className="rounded-xl bg-zinc-900 px-5 py-3 font-medium text-white hover:bg-zinc-700 disabled:opacity-60"
+                                    >
+                                        {addStatus === 'adding'
+                                            ? 'Adding...'
+                                            : addStatus === 'indexing'
+                                                ? 'Indexing...'
+                                                : 'Add & Index'}
+                                    </button>
+                                </form>
+                            )}
 
                             {addError && (
                                 <p className="mt-3 text-center text-sm text-red-600">
                                     {addError}
                                 </p>
                             )}
+                        </div>
+                    </main>
+                ) : view === 'profile' && user ? (
+                    <main className="flex-1 overflow-y-auto p-6">
+                        <div className="mx-auto max-w-2xl">
+                            <button
+                                type="button"
+                                onClick={() => setView(selectedRepoId ? 'chat' : 'add')}
+                                className="text-sm text-zinc-600 hover:text-zinc-900"
+                            >
+                                ← Back
+                            </button>
+
+                            <div className="mt-6 flex items-center gap-4">
+                                <img
+                                    src={user.avatarUrl}
+                                    alt=""
+                                    className="h-16 w-16 rounded-full"
+                                />
+                                <div>
+                                    <h1 className="text-2xl font-semibold">
+                                        {user.name || user.login}
+                                    </h1>
+                                    <p className="text-zinc-500">@{user.login}</p>
+                                </div>
+                            </div>
+
+                            <h2 className="mt-10 font-semibold">Profile</h2>
+                            <dl className="mt-3 flex flex-col gap-2 text-sm text-zinc-600">
+                                <div className="flex justify-between border-b border-zinc-200 py-2">
+                                    <dt>GitHub username</dt>
+                                    <dd className="font-medium text-zinc-900">{user.login}</dd>
+                                </div>
+                                <div className="flex justify-between border-b border-zinc-200 py-2">
+                                    <dt>Saved repos</dt>
+                                    <dd className="font-medium text-zinc-900">{repos.length}</dd>
+                                </div>
+                                <div className="flex justify-between border-b border-zinc-200 py-2">
+                                    <dt>GitHub profile</dt>
+                                    <dd>
+                                        <a
+                                            href={user.profileUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="font-medium text-zinc-900 underline"
+                                        >
+                                            Open on GitHub
+                                        </a>
+                                    </dd>
+                                </div>
+                            </dl>
+
+                            <h2 className="mt-10 font-semibold">Settings</h2>
+                            <p className="mt-3 text-sm leading-6 text-zinc-600">
+                                DevPilot is connected to GitHub with basic profile
+                                permission only. Private repository access is planned
+                                next and will ask for your approval again.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                className="mt-4 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100"
+                            >
+                                Logout from DevPilot
+                            </button>
                         </div>
                     </main>
                 ) : view === 'about' ? (
@@ -400,8 +585,9 @@ function App() {
                             <h2 className="mt-8 font-semibold">Current limitation</h2>
                             <p className="mt-3 leading-7 text-zinc-600">
                                 Very large repositories can hit GitHub's unauthenticated API
-                                rate limit during indexing. GitHub sign-in is planned to
-                                raise that limit and support private repositories.
+                                rate limit during indexing. GitHub sign-in is now
+                                available; using it to raise that limit and support private
+                                repositories is planned next.
                             </p>
                         </div>
                     </main>

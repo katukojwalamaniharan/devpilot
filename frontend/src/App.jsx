@@ -132,7 +132,7 @@ async function apiFetch(path, options = {}) {
     async function send(token) {
         const headers = { ...options.headers }
         const geminiKey = localStorage.getItem('devpilot.geminiApiKey')
-        if (geminiKey) {
+        if (geminiKey && (path.endsWith('/index') || path.endsWith('/chat'))) {
             headers['X-Gemini-Api-Key'] = geminiKey
         }
         if (method !== 'GET' && token) {

@@ -10,9 +10,15 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class IndexingService {
+
+    private static final Logger log = LoggerFactory.getLogger(IndexingService.class);
 
     private final GitHubRepoRepository repoRepository;
     private final GitHubClient gitHubClient;
@@ -35,6 +41,7 @@ public class IndexingService {
 
     public IndexResult indexRepo(Long repoId, String accessToken) {
         List<RepoFile> repoFiles = fetchRepoFiles(repoId, accessToken);
+        String indexRunId = UUID.randomUUID().toString();
         List<Document> documents = new ArrayList<>();
         int totalCharacters = 0;
 
@@ -52,7 +59,8 @@ public class IndexingService {
                         Map.of(
                                 "repoId", repoId,
                                 "filePath", chunk.filePath(),
-                                "chunkIndex", chunk.chunkIndex()
+                                "chunkIndex", chunk.chunkIndex(),
+                                "indexRunId", indexRunId
                         )
                 );
 
@@ -60,9 +68,17 @@ public class IndexingService {
             }
         }
 
-        vectorStore.delete("repoId == " + repoId);
-
-        addInBatches(documents);
+        // Safe re-index: add the new chunks first. Only after every batch
+        // succeeds do we delete the old chunks, so a failure midway never
+        // destroys the previous working index.
+        try {
+            addInBatches(documents);
+        } catch (RuntimeException exception) {
+            vectorStore.delete("indexRunId == '" + indexRunId + "'");
+            throw exception;
+        }
+        vectorStore.delete(
+                "repoId == " + repoId + " && indexRunId != '" + indexRunId + "'");
 
         return new IndexResult(
                 repoId,
@@ -81,7 +97,7 @@ public class IndexingService {
         for (int start = 0; start < documents.size(); start += batchSize) {
             int end = Math.min(start + batchSize, documents.size());
             vectorStore.add(documents.subList(start, end));
-            System.out.println("Indexed chunks " + end + " of " + documents.size());
+            log.info("Indexed chunks {} of {}", end, documents.size());
 
             if (end < documents.size()) {
                 try {

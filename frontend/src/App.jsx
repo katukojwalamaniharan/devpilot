@@ -185,6 +185,7 @@ function App() {
     const [isCheckingAuth, setIsCheckingAuth] = useState(true)
     const messagesEndRef = useRef(null)
     const selectRepoRef = useRef(null)
+    const requestSeqRef = useRef(0)
 
     useEffect(() => {
         async function loadCurrentUserAndRepos() {
@@ -251,7 +252,7 @@ function App() {
         return response.json()
     }
 
-    async function openChat(repoId, chat) {
+    async function openChat(repoId, chat, seq = ++requestSeqRef.current) {
         setSelectedChatId(chat.id)
         localStorage.setItem('devpilot.selectedChatId', String(chat.id))
         setMessages([])
@@ -263,6 +264,7 @@ function App() {
             throw new Error('Could not load messages')
         }
         const data = await response.json()
+        if (seq !== requestSeqRef.current) return
         setMessages(
             data.map((message) => ({
                 role: message.role.toLowerCase(),
@@ -276,6 +278,7 @@ function App() {
         if (isIndexing) {
             return
         }
+        const seq = ++requestSeqRef.current
         setSelectedRepoId(repo.id)
         localStorage.setItem('devpilot.selectedRepoId', String(repo.id))
         setView('chat')
@@ -287,6 +290,7 @@ function App() {
         setIsLoadingChats(true)
         try {
             const data = await loadChats(repo.id)
+            if (seq !== requestSeqRef.current) return
             setChats(data)
             if (data.length > 0) {
                 // Saved chats only exist after indexing, so this backfills
@@ -296,7 +300,7 @@ function App() {
             const chatToOpen =
                 data.find((chat) => chat.id === preferredChatId) || data[0]
             if (chatToOpen) {
-                await openChat(repo.id, chatToOpen)
+                await openChat(repo.id, chatToOpen, seq)
             } else {
                 localStorage.removeItem('devpilot.selectedChatId')
             }
@@ -366,9 +370,16 @@ function App() {
         setAddError('')
 
         try {
+            const normalize = (value) =>
+                value.trim().replace(/\/$/, '').replace(/\.git$/i, '').toLowerCase()
             let repo = repos.find(
-                (saved) => saved.githubUrl.replace(/\/$/, '') === url,
+                (saved) => normalize(saved.githubUrl) === normalize(url),
             )
+            if (repo && indexedRepoIds.includes(repo.id)) {
+                setRepoUrl('')
+                await selectRepo(repo)
+                return
+            }
 
             if (!repo) {
                 setAddStatus('adding')
@@ -497,6 +508,7 @@ function App() {
             }
         } catch (error) {
             setChatError(error.message || 'Something went wrong.')
+            setQuestion(text)
         } finally {
             setIsChatting(false)
         }
@@ -1057,6 +1069,7 @@ function App() {
                                     type="text"
                                     value={question}
                                     onChange={(event) => setQuestion(event.target.value)}
+                                    maxLength={1000}
                                     placeholder={
                                         isSelectedRepoIndexed
                                             ? 'Ask about this repo...'

@@ -15,7 +15,10 @@ public class GitHubRepoService {
     }
 
     public GitHubRepo addRepo(String githubUrl, AppUser owner) {
-        String trimmedUrl = githubUrl.trim().replaceAll("/$", "");
+        String trimmedUrl = githubUrl.trim()
+                .replaceAll("/$", "")
+                .replaceAll("(?i)\\.git$", "")
+                .toLowerCase();
 
         if (repository.existsByGithubUrlAndOwner(trimmedUrl, owner)) {
             throw new DuplicateRepoException(trimmedUrl);

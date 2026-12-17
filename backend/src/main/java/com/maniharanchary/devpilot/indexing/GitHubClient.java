@@ -61,7 +61,7 @@ public class GitHubClient {
         String content = restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .pathSegment("repos", owner, repo, "contents")
-                        .path("/" + path)
+                        .pathSegment(path.split("/"))
                         .build())
                 .header("Accept", "application/vnd.github.raw+json")
                 .headers(headers -> addAuthorization(headers, accessToken))

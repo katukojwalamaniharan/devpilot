@@ -64,13 +64,15 @@ public class ChatService {
             answer = "I could not find that in the indexed code.";
         }
 
-        return new ChatResponse(answer, buildSources(chunks));
+        boolean notFound = answer.contains("I could not find that in the indexed code");
+        return new ChatResponse(answer, notFound ? List.of() : buildSources(chunks));
     }
 
     private List<Document> retrieveChunks(Long repoId, String question) {
         SearchRequest request = SearchRequest.builder()
                 .query(question)
                 .topK(TOP_K)
+                .similarityThreshold(0.3)
                 .filterExpression("repoId == " + repoId)
                 .build();
 

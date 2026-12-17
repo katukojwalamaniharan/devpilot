@@ -173,7 +173,13 @@ function App() {
     const [question, setQuestion] = useState('')
     const [isChatting, setIsChatting] = useState(false)
     const [isIndexing, setIsIndexing] = useState(false)
-    const [indexedRepoIds, setIndexedRepoIds] = useState([])
+    const [indexedRepoIds, setIndexedRepoIds] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem('devpilot.indexedRepoIds') || '[]')
+        } catch {
+            return []
+        }
+    })
     const [chatError, setChatError] = useState('')
     const [user, setUser] = useState(null)
     const [isCheckingAuth, setIsCheckingAuth] = useState(true)
@@ -508,6 +514,10 @@ function App() {
         }
     }
 
+    useEffect(() => {
+        localStorage.setItem('devpilot.indexedRepoIds', JSON.stringify(indexedRepoIds))
+    }, [indexedRepoIds])
+
     const isBusy = addStatus !== 'idle'
 
     return (
@@ -745,9 +755,14 @@ function App() {
                             </p>
 
                             {isCheckingAuth ? (
-                                <p className="mt-6 text-center text-zinc-500">
-                                    Checking login...
-                                </p>
+                                <div className="mt-6 flex flex-col items-center gap-2 text-center text-zinc-500">
+                                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900" />
+                                    <p>Connecting to server…</p>
+                                    <p className="text-xs">
+                                        Free backend sleeps when idle — first load can take
+                                        about a minute.
+                                    </p>
+                                </div>
                             ) : !user ? (
                                 <div className="mt-6 text-center">
                                     <a
@@ -893,10 +908,12 @@ function App() {
 
                             <h2 className="mt-8 font-semibold">Current limitation</h2>
                             <p className="mt-3 leading-7 text-zinc-600">
-                                Very large repositories can hit GitHub's unauthenticated API
-                                rate limit during indexing. GitHub sign-in is now
-                                available; using it to raise that limit and support private
-                                repositories is planned next.
+                                Public repositories only for now. Indexing uses your
+                                GitHub sign-in token, so large repos work, but very
+                                large repos take a few minutes because the free AI
+                                embedding limit is batched. The free backend also
+                                sleeps when idle, so the first load can take about
+                                a minute.
                             </p>
                         </div>
                     </main>
@@ -931,13 +948,33 @@ function App() {
 
                         <div className="flex-1 overflow-y-auto bg-zinc-50/60 px-6 py-6">
                             <div className="mx-auto flex max-w-3xl flex-col gap-4">
-                                {messages.length === 0 && (
-                                    <p className="text-center text-zinc-500">
-                                        {isLoadingChats
-                                            ? 'Loading saved chats...'
-                                            : 'Ask a question about this repo.'}
-                                    </p>
-                                )}
+                                {messages.length === 0 &&
+                                    (isLoadingChats ? (
+                                        <p className="text-center text-zinc-500">
+                                            Loading saved chats...
+                                        </p>
+                                    ) : !indexedRepoIds.includes(selectedRepoId) &&
+                                    chats.length === 0 ? (
+                                        <div className="mx-auto max-w-md rounded-2xl border border-zinc-200 bg-white p-5 text-center shadow-sm">
+                                            <p className="font-medium">Index this repo first</p>
+                                            <p className="mt-1 text-sm text-zinc-500">
+                                                DevPilot reads the code once, then answers
+                                                questions with sources.
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={handleIndexSelected}
+                                                disabled={isIndexing}
+                                                className="mt-4 rounded-full bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-700 disabled:opacity-60"
+                                            >
+                                                {isIndexing ? 'Indexing...' : 'Index repo'}
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <p className="text-center text-zinc-500">
+                                            Ask a question about this repo.
+                                        </p>
+                                    ))}
 
                                 {messages.map((message, index) => (
                                     <div

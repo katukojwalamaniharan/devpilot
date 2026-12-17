@@ -153,7 +153,7 @@ public class IndexingService {
         }
     }
 
-    static String toVectorLiteral(float[] embedding) {
+    public static String toVectorLiteral(float[] embedding) {
         StringBuilder builder = new StringBuilder("[");
         for (int i = 0; i < embedding.length; i++) {
             if (i > 0) {

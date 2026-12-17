@@ -776,11 +776,7 @@ function App() {
                             {isCheckingAuth ? (
                                 <div className="mt-6 flex flex-col items-center gap-2 text-center text-zinc-500">
                                     <span className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900" />
-                                    <p>Connecting to server…</p>
-                                    <p className="text-xs">
-                                        Free backend sleeps when idle — first load can take
-                                        about a minute.
-                                    </p>
+                                    <p>Connecting…</p>
                                 </div>
                             ) : !user ? (
                                 <div className="mt-6 text-center">
@@ -929,10 +925,8 @@ function App() {
                             <p className="mt-3 leading-7 text-zinc-600">
                                 Public repositories only for now. Indexing uses your
                                 GitHub sign-in token, so large repos work, but very
-                                large repos take a few minutes because the free AI
-                                embedding limit is batched. The free backend also
-                                sleeps when idle, so the first load can take about
-                                a minute.
+                                large repos take a few minutes because embedding
+                                requests are batched.
                             </p>
                         </div>
                     </main>

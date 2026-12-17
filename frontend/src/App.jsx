@@ -513,11 +513,18 @@ function App() {
     return (
         <div className="flex h-screen flex-col bg-zinc-50 text-zinc-900">
             <header className="flex h-14 items-center justify-between border-b border-zinc-200 bg-white px-4">
-                <span className="text-lg font-semibold">DevPilot</span>
+                <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 font-mono text-sm font-bold text-white shadow-sm">
+                        {'</>'}
+                    </span>
+                    <span className="leading-tight">
+                        <span className="block text-lg font-semibold">DevPilot</span>
+                        <span className="hidden text-xs text-zinc-500 sm:block">
+                            Chat with any codebase
+                        </span>
+                    </span>
+                </div>
                 <div className="flex items-center gap-4">
-          <span className="hidden text-sm text-zinc-500 sm:block">
-            Chat with any codebase
-          </span>
                     {user ? (
                         <>
                             <button
@@ -616,13 +623,16 @@ function App() {
                     <button
                         type="button"
                         onClick={startNewRepo}
-                        className="mb-4 w-full rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700"
+                        className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-3 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98]"
                     >
-                        + New repo
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-base leading-none">
+                            +
+                        </span>
+                        New repo
                     </button>
 
                     <h2 className="text-sm font-semibold tracking-wide text-zinc-500 uppercase">
-                        Chats
+                        Repositories
                     </h2>
 
                     {reposError ? (
@@ -904,14 +914,6 @@ function App() {
                                 </p>
                             </div>
                             <div className="flex shrink-0 gap-2">
-                                <button
-                                    type="button"
-                                    onClick={startNewChat}
-                                    disabled={isChatting}
-                                    className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-60"
-                                >
-                                    + New chat
-                                </button>
                                 <button
                                     type="button"
                                     onClick={handleIndexSelected}

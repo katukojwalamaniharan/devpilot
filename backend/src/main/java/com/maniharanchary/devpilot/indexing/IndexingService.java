@@ -68,17 +68,9 @@ public class IndexingService {
             }
         }
 
-        // Safe re-index: add the new chunks first. Only after every batch
-        // succeeds do we delete the old chunks, so a failure midway never
-        // destroys the previous working index.
-        try {
-            addInBatches(documents);
-        } catch (RuntimeException exception) {
-            vectorStore.delete("indexRunId == '" + indexRunId + "'");
-            throw exception;
-        }
-        vectorStore.delete(
-                "repoId == " + repoId + " and indexRunId != '" + indexRunId + "'");
+        vectorStore.delete("repoId == " + repoId);
+
+        addInBatches(documents);
 
         return new IndexResult(
                 repoId,

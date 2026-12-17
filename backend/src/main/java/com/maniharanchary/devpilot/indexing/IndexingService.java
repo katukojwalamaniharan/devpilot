@@ -30,7 +30,11 @@ public class IndexingService {
     }
 
     public IndexResult indexRepo(Long repoId) {
-        List<RepoFile> repoFiles = fetchRepoFiles(repoId);
+        return indexRepo(repoId, null);
+    }
+
+    public IndexResult indexRepo(Long repoId, String accessToken) {
+        List<RepoFile> repoFiles = fetchRepoFiles(repoId, accessToken);
         List<Document> documents = new ArrayList<>();
         int totalCharacters = 0;
 
@@ -58,9 +62,7 @@ public class IndexingService {
 
         vectorStore.delete("repoId == " + repoId);
 
-        if (!documents.isEmpty()) {
-            vectorStore.add(documents);
-        }
+        addInBatches(documents);
 
         return new IndexResult(
                 repoId,
@@ -70,17 +72,40 @@ public class IndexingService {
         );
     }
 
-    public List<String> fetchFilePaths(Long repoId) {
+    // Gemini free tier allows 100 embedding requests per minute, and each
+    // chunk is one request. Adding 40 chunks, then waiting 30 seconds,
+    // keeps indexing safely below that limit for large repos.
+    private void addInBatches(List<Document> documents) {
+        int batchSize = 40;
+
+        for (int start = 0; start < documents.size(); start += batchSize) {
+            int end = Math.min(start + batchSize, documents.size());
+            vectorStore.add(documents.subList(start, end));
+            System.out.println("Indexed chunks " + end + " of " + documents.size());
+
+            if (end < documents.size()) {
+                try {
+                    Thread.sleep(30_000);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Indexing was interrupted", exception);
+                }
+            }
+        }
+    }
+
+    public List<String> fetchFilePaths(Long repoId, String accessToken) {
         RepoCoordinates coordinates = resolveCoordinates(repoId);
 
-        return gitHubClient.fetchFilePaths(coordinates.owner(), coordinates.repoName()).stream()
+        return gitHubClient.fetchFilePaths(
+                        coordinates.owner(), coordinates.repoName(), accessToken).stream()
                 .filter(this::isUsefulFile)
                 .toList();
     }
 
-    public List<RepoFile> fetchRepoFiles(Long repoId) {
+    public List<RepoFile> fetchRepoFiles(Long repoId, String accessToken) {
         RepoCoordinates coordinates = resolveCoordinates(repoId);
-        List<String> filePaths = fetchFilePaths(repoId);
+        List<String> filePaths = fetchFilePaths(repoId, accessToken);
 
         List<RepoFile> repoFiles = new ArrayList<>();
 
@@ -88,7 +113,8 @@ public class IndexingService {
             String content = gitHubClient.fetchFileContent(
                     coordinates.owner(),
                     coordinates.repoName(),
-                    filePath
+                    filePath,
+                    accessToken
             );
 
             if (!content.isBlank()) {

@@ -9,6 +9,8 @@ import com.maniharanchary.devpilot.repo.RepoNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.annotation.RegisteredOAuth2AuthorizedClient;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,11 +37,14 @@ public class IndexingController {
     @PostMapping("/{id}/index")
     public IndexingService.IndexResult indexRepo(
             @AuthenticationPrincipal OAuth2User oauthUser,
+            @RegisteredOAuth2AuthorizedClient("github")
+            OAuth2AuthorizedClient authorizedClient,
             @PathVariable Long id) {
         AppUser owner = appUserService.syncCurrentUser(oauthUser);
         gitHubRepoService.getOwnedRepo(id, owner);
 
-        return indexingService.indexRepo(id);
+        String accessToken = authorizedClient.getAccessToken().getTokenValue();
+        return indexingService.indexRepo(id, accessToken);
     }
 
     @ExceptionHandler(RepoNotFoundException.class)

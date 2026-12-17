@@ -43,6 +43,9 @@ function App() {
     const [addStatus, setAddStatus] = useState('idle')
     const [addError, setAddError] = useState('')
     const [messages, setMessages] = useState([])
+    const [chats, setChats] = useState([])
+    const [selectedChatId, setSelectedChatId] = useState(null)
+    const [isLoadingChats, setIsLoadingChats] = useState(false)
     const [question, setQuestion] = useState('')
     const [isChatting, setIsChatting] = useState(false)
     const [isIndexing, setIsIndexing] = useState(false)
@@ -51,6 +54,7 @@ function App() {
     const [user, setUser] = useState(null)
     const [isCheckingAuth, setIsCheckingAuth] = useState(true)
     const messagesEndRef = useRef(null)
+    const selectRepoRef = useRef(null)
 
     useEffect(() => {
         async function loadCurrentUserAndRepos() {
@@ -73,6 +77,20 @@ function App() {
                 }
                 const data = await response.json()
                 setRepos(data)
+
+                const savedRepoId = Number(
+                    localStorage.getItem('devpilot.selectedRepoId'),
+                )
+                const savedChatId = Number(
+                    localStorage.getItem('devpilot.selectedChatId'),
+                )
+                const savedRepo = data.find((repo) => repo.id === savedRepoId)
+                if (savedRepo) {
+                    await selectRepoRef.current(savedRepo, savedChatId || null)
+                } else {
+                    localStorage.removeItem('devpilot.selectedRepoId')
+                    localStorage.removeItem('devpilot.selectedChatId')
+                }
             } catch {
                 setReposError('Could not load repos. Is the backend running?')
             } finally {
@@ -95,16 +113,90 @@ function App() {
         )
     }
 
-    function selectRepo(repo) {
+    async function loadChats(repoId) {
+        const response = await apiFetch(`/api/repos/${repoId}/chats`)
+        if (!response.ok) {
+            throw new Error('Could not load chats')
+        }
+        return response.json()
+    }
+
+    async function openChat(repoId, chat) {
+        setSelectedChatId(chat.id)
+        localStorage.setItem('devpilot.selectedChatId', String(chat.id))
+        setMessages([])
+        setChatError('')
+        const response = await apiFetch(
+            `/api/repos/${repoId}/chats/${chat.id}/messages`,
+        )
+        if (!response.ok) {
+            throw new Error('Could not load messages')
+        }
+        const data = await response.json()
+        setMessages(
+            data.map((message) => ({
+                role: message.role.toLowerCase(),
+                content: message.content,
+                sources: message.sources || [],
+            })),
+        )
+    }
+
+    async function selectRepo(repo, preferredChatId = null) {
         if (isIndexing) {
             return
         }
         setSelectedRepoId(repo.id)
+        localStorage.setItem('devpilot.selectedRepoId', String(repo.id))
         setView('chat')
+        setMessages([])
+        setChats([])
+        setSelectedChatId(null)
+        setQuestion('')
+        setChatError('')
+        setIsLoadingChats(true)
+        try {
+            const data = await loadChats(repo.id)
+            setChats(data)
+            const chatToOpen =
+                data.find((chat) => chat.id === preferredChatId) || data[0]
+            if (chatToOpen) {
+                await openChat(repo.id, chatToOpen)
+            } else {
+                localStorage.removeItem('devpilot.selectedChatId')
+            }
+        } catch {
+            setChatError('Could not load saved chats. Is the backend running?')
+        } finally {
+            setIsLoadingChats(false)
+        }
+    }
+
+    async function selectChat(chat) {
+        if (!selectedRepoId || isChatting) {
+            return
+        }
+        try {
+            await openChat(selectedRepoId, chat)
+        } catch {
+            setChatError('Could not load messages. Is the backend running?')
+        }
+    }
+
+    function startNewChat() {
+        if (isChatting) {
+            return
+        }
+        setSelectedChatId(null)
+        localStorage.removeItem('devpilot.selectedChatId')
         setMessages([])
         setQuestion('')
         setChatError('')
     }
+
+    useEffect(() => {
+        selectRepoRef.current = selectRepo
+    })
 
     function startNewRepo() {
         if (isIndexing) {
@@ -114,6 +206,10 @@ function App() {
         setView('add')
         setRepoUrl('')
         setMessages([])
+        setChats([])
+        setSelectedChatId(null)
+        localStorage.removeItem('devpilot.selectedRepoId')
+        localStorage.removeItem('devpilot.selectedChatId')
         setAddError('')
     }
 
@@ -155,6 +251,10 @@ function App() {
             }
 
             setSelectedRepoId(repo.id)
+            localStorage.setItem('devpilot.selectedRepoId', String(repo.id))
+            localStorage.removeItem('devpilot.selectedChatId')
+            setChats([])
+            setSelectedChatId(null)
             setAddStatus('indexing')
 
             const indexResponse = await apiFetch(
@@ -240,7 +340,7 @@ function App() {
                 {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ question: text }),
+                    body: JSON.stringify({ question: text, chatId: selectedChatId }),
                 },
             )
             const data = await response.json().catch(() => ({}))
@@ -252,6 +352,14 @@ function App() {
                 ...previous,
                 { role: 'assistant', content: data.answer, sources: data.sources },
             ])
+            if (data.chatId) {
+                setSelectedChatId(data.chatId)
+                localStorage.setItem('devpilot.selectedChatId', String(data.chatId))
+                const updatedChats = await loadChats(selectedRepoId).catch(() => null)
+                if (updatedChats) {
+                    setChats(updatedChats)
+                }
+            }
         } catch (error) {
             setChatError(error.message || 'Something went wrong.')
         } finally {
@@ -267,6 +375,10 @@ function App() {
             setRepos([])
             setSelectedRepoId(null)
             setMessages([])
+            setChats([])
+            setSelectedChatId(null)
+            localStorage.removeItem('devpilot.selectedRepoId')
+            localStorage.removeItem('devpilot.selectedChatId')
             setView('add')
             setReposError('')
         }
@@ -349,6 +461,32 @@ function App() {
                 </button>
             </div>
 
+            {selectedRepoId && view === 'chat' && chats.length > 0 && (
+                <div className="border-b border-zinc-200 bg-white p-3 md:hidden">
+                    <select
+                        value={selectedChatId ?? ''}
+                        onChange={(event) => {
+                            const chat = chats.find(
+                                (saved) => saved.id === Number(event.target.value),
+                            )
+                            if (chat) {
+                                selectChat(chat)
+                            } else {
+                                startNewChat()
+                            }
+                        }}
+                        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900"
+                    >
+                        <option value="">+ New chat</option>
+                        {chats.map((chat) => (
+                            <option key={chat.id} value={chat.id}>
+                                {chat.title}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
+
             <div className="flex min-h-0 flex-1">
                 <aside className="hidden w-64 flex-col border-r border-zinc-200 bg-zinc-100 p-4 md:flex">
                     <button
@@ -377,28 +515,65 @@ function App() {
                                 const { owner, name } = repoParts(repo.githubUrl)
                                 const isSelected = selectedRepoId === repo.id
                                 return (
-                                    <button
-                                        key={repo.id}
-                                        type="button"
-                                        title={repo.githubUrl}
-                                        onClick={() => selectRepo(repo)}
-                                        className={`rounded-lg px-3 py-2 text-left ${
-                                            isSelected
-                                                ? 'bg-zinc-900 text-white'
-                                                : 'text-zinc-700 hover:bg-zinc-200'
-                                        }`}
-                                    >
-                    <span className="block truncate text-sm font-medium">
-                      {name}
-                    </span>
-                                        <span
-                                            className={`block truncate text-xs ${
-                                                isSelected ? 'text-zinc-300' : 'text-zinc-500'
+                                    <div key={repo.id}>
+                                        <button
+                                            type="button"
+                                            title={repo.githubUrl}
+                                            onClick={() => selectRepo(repo)}
+                                            className={`w-full rounded-lg px-3 py-2 text-left ${
+                                                isSelected
+                                                    ? 'bg-zinc-900 text-white'
+                                                    : 'text-zinc-700 hover:bg-zinc-200'
                                             }`}
                                         >
-                      {owner}
-                    </span>
-                                    </button>
+                      <span className="block truncate text-sm font-medium">
+                        {name}
+                      </span>
+                                            <span
+                                                className={`block truncate text-xs ${
+                                                    isSelected ? 'text-zinc-300' : 'text-zinc-500'
+                                                }`}
+                                            >
+                        {owner}
+                      </span>
+                                        </button>
+                                        {isSelected && (
+                                            <div className="mt-1 ml-3 flex flex-col gap-1 border-l border-zinc-300 pl-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={startNewChat}
+                                                    className={`rounded-md px-2 py-1 text-left text-xs font-medium ${
+                                                        selectedChatId === null
+                                                            ? 'bg-zinc-200 text-zinc-900'
+                                                            : 'text-zinc-600 hover:bg-zinc-200'
+                                                    }`}
+                                                >
+                                                    + New chat
+                                                </button>
+                                                {isLoadingChats ? (
+                                                    <p className="px-2 py-1 text-xs text-zinc-500">
+                                                        Loading chats...
+                                                    </p>
+                                                ) : (
+                                                    chats.map((chat) => (
+                                                        <button
+                                                            key={chat.id}
+                                                            type="button"
+                                                            title={chat.title}
+                                                            onClick={() => selectChat(chat)}
+                                                            className={`truncate rounded-md px-2 py-1 text-left text-xs ${
+                                                                selectedChatId === chat.id
+                                                                    ? 'bg-zinc-200 font-medium text-zinc-900'
+                                                                    : 'text-zinc-600 hover:bg-zinc-200'
+                                                            }`}
+                                                        >
+                                                            {chat.title}
+                                                        </button>
+                                                    ))
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
                                 )
                             })}
                         </div>
@@ -604,25 +779,37 @@ function App() {
                                     {selectedRepo?.githubUrl}
                                 </p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={handleIndexSelected}
-                                disabled={isIndexing || isChatting}
-                                className="shrink-0 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-60"
-                            >
-                                {isIndexing
-                                    ? 'Indexing...'
-                                    : indexedRepoIds.includes(selectedRepoId)
-                                        ? 'Re-index repo'
-                                        : 'Index repo'}
-                            </button>
+                            <div className="flex shrink-0 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={startNewChat}
+                                    disabled={isChatting}
+                                    className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-60"
+                                >
+                                    + New chat
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleIndexSelected}
+                                    disabled={isIndexing || isChatting}
+                                    className="shrink-0 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-60"
+                                >
+                                    {isIndexing
+                                        ? 'Indexing...'
+                                        : indexedRepoIds.includes(selectedRepoId)
+                                            ? 'Re-index repo'
+                                            : 'Index repo'}
+                                </button>
+                            </div>
                         </div>
 
                         <div className="flex-1 overflow-y-auto px-6 py-6">
                             <div className="mx-auto flex max-w-3xl flex-col gap-4">
                                 {messages.length === 0 && (
                                     <p className="text-center text-zinc-500">
-                                        Ask a question about this repo.
+                                        {isLoadingChats
+                                            ? 'Loading saved chats...'
+                                            : 'Ask a question about this repo.'}
                                     </p>
                                 )}
 

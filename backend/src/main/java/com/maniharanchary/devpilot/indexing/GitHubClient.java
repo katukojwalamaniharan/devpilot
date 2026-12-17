@@ -1,6 +1,7 @@
 package com.maniharanchary.devpilot.indexing;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -20,8 +21,13 @@ public class GitHubClient {
     }
 
     public List<String> fetchFilePaths(String owner, String repo) {
+        return fetchFilePaths(owner, repo, null);
+    }
+
+    public List<String> fetchFilePaths(String owner, String repo, String accessToken) {
         RepoResponse repoResponse = restClient.get()
                 .uri("/repos/{owner}/{repo}", owner, repo)
+                .headers(headers -> addAuthorization(headers, accessToken))
                 .retrieve()
                 .body(RepoResponse.class);
 
@@ -33,6 +39,7 @@ public class GitHubClient {
         TreeResponse treeResponse = restClient.get()
                 .uri("/repos/{owner}/{repo}/git/trees/{branch}?recursive=1",
                         owner, repo, repoResponse.defaultBranch())
+                .headers(headers -> addAuthorization(headers, accessToken))
                 .retrieve()
                 .body(TreeResponse.class);
 
@@ -47,12 +54,17 @@ public class GitHubClient {
     }
 
     public String fetchFileContent(String owner, String repo, String path) {
+        return fetchFileContent(owner, repo, path, null);
+    }
+
+    public String fetchFileContent(String owner, String repo, String path, String accessToken) {
         String content = restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .pathSegment("repos", owner, repo, "contents")
                         .path("/" + path)
                         .build())
                 .header("Accept", "application/vnd.github.raw+json")
+                .headers(headers -> addAuthorization(headers, accessToken))
                 .retrieve()
                 .body(String.class);
 
@@ -61,6 +73,12 @@ public class GitHubClient {
         }
 
         return content;
+    }
+
+    private void addAuthorization(HttpHeaders headers, String accessToken) {
+        if (accessToken != null && !accessToken.isBlank()) {
+            headers.setBearerAuth(accessToken);
+        }
     }
 
     private record RepoResponse(

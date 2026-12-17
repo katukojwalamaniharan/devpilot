@@ -744,69 +744,114 @@ function App() {
                 </aside>
 
                 {view === 'add' ? (
-                    <main className="flex flex-1 items-center justify-center p-6">
-                        <div className="w-full max-w-2xl">
-                            <h1 className="text-center text-3xl font-semibold">
-                                Chat with any codebase
-                            </h1>
-                            <p className="mt-2 text-center text-zinc-500">
-                                Paste a GitHub repo URL. DevPilot indexes it, then answers
-                                questions with sources.
-                            </p>
-
-                            {isCheckingAuth ? (
-                                <div className="mt-6 flex flex-col items-center gap-2 text-center text-zinc-500">
-                                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900" />
-                                    <p>Connecting to server…</p>
-                                    <p className="text-xs">
-                                        Free backend sleeps when idle — first load can take
-                                        about a minute.
-                                    </p>
-                                </div>
-                            ) : !user ? (
-                                <div className="mt-6 text-center">
-                                    <a
-                                        href={`${API_BASE}/oauth2/authorization/github`}
-                                        className="inline-block rounded-xl bg-zinc-900 px-5 py-3 font-medium text-white hover:bg-zinc-700"
-                                    >
-                                        Login with GitHub
-                                    </a>
-                                    <p className="mt-3 text-sm text-zinc-500">
-                                        Login to save repos and keep your chats private.
-                                    </p>
-                                </div>
-                            ) : (
-                                <form
-                                    onSubmit={handleAddAndIndex}
-                                    className="mt-6 flex flex-col gap-2 sm:flex-row"
-                                >
-                                    <input
-                                        type="url"
-                                        value={repoUrl}
-                                        onChange={(event) => setRepoUrl(event.target.value)}
-                                        placeholder="Enter GitHub URL..."
-                                        disabled={isBusy}
-                                        className="flex-1 rounded-xl border border-zinc-300 bg-white px-4 py-3 outline-none focus:border-zinc-900 disabled:opacity-60"
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={isBusy}
-                                        className="rounded-full bg-zinc-900 px-6 py-3 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-60"
-                                    >
-                                        {addStatus === 'adding'
-                                            ? 'Adding...'
-                                            : addStatus === 'indexing'
-                                                ? 'Indexing...'
-                                                : 'Add & Index'}
-                                    </button>
-                                </form>
-                            )}
-
-                            {addError && (
-                                <p className="mt-3 text-center text-sm text-red-600">
-                                    {addError}
+                    <main className="flex-1 overflow-y-auto bg-zinc-50/60">
+                        <div className="mx-auto w-full max-w-4xl px-6 py-14">
+                            <div className="text-center">
+                                <span className="inline-block rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-600 shadow-sm">
+                                    RAG · Spring Boot · React · pgvector
+                                </span>
+                                <h1 className="mx-auto mt-5 max-w-2xl text-4xl font-bold tracking-tight text-zinc-900 sm:text-5xl">
+                                    Chat with any codebase
+                                </h1>
+                                <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-zinc-500">
+                                    Paste a public GitHub repo URL. DevPilot reads the code,
+                                    indexes it, and answers your questions with source-file
+                                    citations — no more digging through folders.
                                 </p>
-                            )}
+                            </div>
+
+                            <div className="mx-auto mt-8 max-w-2xl">
+                                {isCheckingAuth ? (
+                                    <div className="flex flex-col items-center gap-2 text-center text-zinc-500">
+                                        <span className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900" />
+                                        <p>Connecting to server…</p>
+                                        <p className="text-xs">
+                                            Free backend sleeps when idle — first load can take
+                                            about a minute.
+                                        </p>
+                                    </div>
+                                ) : !user ? (
+                                    <div className="text-center">
+                                        <a
+                                            href={`${API_BASE}/oauth2/authorization/github`}
+                                            className="inline-block rounded-full bg-zinc-900 px-7 py-3.5 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98]"
+                                        >
+                                            Login with GitHub — it's free
+                                        </a>
+                                        <p className="mt-3 text-sm text-zinc-500">
+                                            Your repos and chats stay private to your account.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <form
+                                        onSubmit={handleAddAndIndex}
+                                        className="flex flex-col gap-2 sm:flex-row"
+                                    >
+                                        <input
+                                            type="url"
+                                            value={repoUrl}
+                                            onChange={(event) => setRepoUrl(event.target.value)}
+                                            placeholder="https://github.com/owner/repo"
+                                            disabled={isBusy}
+                                            className="flex-1 rounded-full border border-zinc-200 bg-white px-5 py-3.5 shadow-sm outline-none transition focus:border-zinc-400 disabled:opacity-60"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={isBusy}
+                                            className="rounded-full bg-zinc-900 px-7 py-3.5 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-60"
+                                        >
+                                            {addStatus === 'adding'
+                                                ? 'Adding...'
+                                                : addStatus === 'indexing'
+                                                    ? 'Indexing...'
+                                                    : 'Add & Index'}
+                                        </button>
+                                    </form>
+                                )}
+
+                                {addError && (
+                                    <p className="mt-3 text-center text-sm text-red-600">
+                                        {addError}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="mt-14 grid gap-4 sm:grid-cols-3">
+                                {[
+                                    ['1 · Paste a repo', 'Any public GitHub repository URL.'],
+                                    ['2 · DevPilot indexes', 'Files are chunked and embedded into pgvector.'],
+                                    ['3 · Ask anything', 'Answers cite the exact source files used.'],
+                                ].map(([title, text]) => (
+                                    <div
+                                        key={title}
+                                        className="rounded-2xl border border-zinc-100 bg-white p-5 shadow-sm"
+                                    >
+                                        <p className="font-semibold">{title}</p>
+                                        <p className="mt-1 text-sm leading-6 text-zinc-500">{text}</p>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="mx-auto mt-10 max-w-2xl rounded-2xl border border-zinc-100 bg-white p-5 shadow-sm">
+                                <p className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">
+                                    Example
+                                </p>
+                                <p className="mt-3 inline-block rounded-2xl bg-zinc-900 px-4 py-2 text-sm text-white">
+                                    How does duplicate handling work?
+                                </p>
+                                <p className="mt-3 text-sm leading-6 text-zinc-700">
+                                    A <strong>DuplicateRepoException</strong> is thrown and the
+                                    controller returns <strong>409 Conflict</strong> with
+                                    "Repository already saved".
+                                </p>
+                                <p className="mt-2 text-xs tracking-wide text-zinc-400 uppercase">
+                                    Sources (5) ▸
+                                </p>
+                            </div>
+
+                            <p className="mt-10 text-center text-xs text-zinc-400">
+                                Built by Maniharan Chary · Java · Spring AI · Google Gemini
+                            </p>
                         </div>
                     </main>
                 ) : view === 'profile' && user ? (

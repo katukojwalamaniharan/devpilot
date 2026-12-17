@@ -41,13 +41,15 @@ public class IndexingController {
     @PostMapping("/{id}/index")
     public IndexingService.IndexResult indexRepo(
             @AuthenticationPrincipal OAuth2User oauthUser,
-            @RegisteredOAuth2AuthorizedClient("github")
+            @RegisteredOAuth2AuthorizedClient(value = "github", required = false)
             OAuth2AuthorizedClient authorizedClient,
             @PathVariable Long id) {
         AppUser owner = appUserService.syncCurrentUser(oauthUser);
         gitHubRepoService.getOwnedRepo(id, owner);
 
-        String accessToken = authorizedClient.getAccessToken().getTokenValue();
+        String accessToken = authorizedClient == null
+                ? null
+                : authorizedClient.getAccessToken().getTokenValue();
         return indexingService.indexRepo(id, accessToken);
     }
 

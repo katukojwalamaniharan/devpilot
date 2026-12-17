@@ -8,6 +8,99 @@ function repoParts(githubUrl) {
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080'
 
+// Renders the AI answer's simple markdown: **bold**, `code`, bullets,
+// numbered lists and headings. Plain text is shown as-is.
+function renderInline(text, keyPrefix) {
+    const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+    return parts.map((part, i) => {
+        if (part.startsWith('**') && part.endsWith('**')) {
+            return <strong key={`${keyPrefix}-${i}`}>{part.slice(2, -2)}</strong>
+        }
+        if (part.startsWith('`') && part.endsWith('`') && part.length > 1) {
+            return (
+                <code
+                    key={`${keyPrefix}-${i}`}
+                    className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-[0.85em] break-all"
+                >
+                    {part.slice(1, -1)}
+                </code>
+            )
+        }
+        return part
+    })
+}
+
+function FormattedText({ text }) {
+    const lines = (text || '').split('\n')
+    const blocks = []
+    let list = null
+
+    function flushList() {
+        if (list) {
+            blocks.push(list)
+            list = null
+        }
+    }
+
+    lines.forEach((rawLine, index) => {
+        const line = rawLine.trim()
+        const bullet = line.match(/^[*-]\s+(.*)/)
+        const numbered = line.match(/^\d+[.)]\s+(.*)/)
+        const heading = line.match(/^#{1,4}\s+(.*)/)
+
+        if (bullet || numbered) {
+            const type = bullet ? 'ul' : 'ol'
+            if (!list || list.type !== type) {
+                flushList()
+                list = { type, items: [], key: index }
+            }
+            list.items.push((bullet || numbered)[1])
+            return
+        }
+
+        flushList()
+        if (!line) return
+        if (heading) {
+            blocks.push({ type: 'h', text: heading[1], key: index })
+        } else {
+            blocks.push({ type: 'p', text: line, key: index })
+        }
+    })
+    flushList()
+
+    return (
+        <div className="flex flex-col gap-2 text-sm leading-6">
+            {blocks.map((block) => {
+                if (block.type === 'ul' || block.type === 'ol') {
+                    const ListTag = block.type
+                    return (
+                        <ListTag
+                            key={block.key}
+                            className={
+                                block.type === 'ul'
+                                    ? 'list-disc space-y-1 pl-5'
+                                    : 'list-decimal space-y-1 pl-5'
+                            }
+                        >
+                            {block.items.map((item, i) => (
+                                <li key={i}>{renderInline(item, `${block.key}-${i}`)}</li>
+                            ))}
+                        </ListTag>
+                    )
+                }
+                if (block.type === 'h') {
+                    return (
+                        <p key={block.key} className="font-semibold">
+                            {renderInline(block.text, block.key)}
+                        </p>
+                    )
+                }
+                return <p key={block.key}>{renderInline(block.text, block.key)}</p>
+            })}
+        </div>
+    )
+}
+
 // In production the frontend (Vercel) and backend (Render) are different
 // domains, so the browser will not let this page read the backend's
 // XSRF-TOKEN cookie. Fetch the token from the backend instead and keep
@@ -853,15 +946,22 @@ function App() {
                                                 : 'self-start border border-zinc-200 bg-white'
                                         }`}
                                     >
-                                        <p className="text-sm leading-6 whitespace-pre-wrap">
-                                            {message.content}
-                                        </p>
+                                        {message.role === 'user' ? (
+                                            <p className="text-sm leading-6 whitespace-pre-wrap">
+                                                {message.content}
+                                            </p>
+                                        ) : (
+                                            <FormattedText text={message.content} />
+                                        )}
 
                                         {message.sources?.length > 0 && (
-                                            <div className="mt-3 border-t border-zinc-200 pt-3">
-                                                <p className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-                                                    Sources
-                                                </p>
+                                            <details className="group mt-3 border-t border-zinc-200 pt-3">
+                                                <summary className="cursor-pointer list-none text-xs font-semibold tracking-wide text-zinc-500 uppercase select-none hover:text-zinc-800">
+                                                    Sources ({message.sources.length}){' '}
+                                                    <span className="inline-block transition-transform group-open:rotate-90">
+                                                        ▸
+                                                    </span>
+                                                </summary>
                                                 <ol className="mt-2 flex flex-col gap-1">
                                                     {message.sources.map((source, sourceIndex) => (
                                                         <li
@@ -873,7 +973,7 @@ function App() {
                                                         </li>
                                                     ))}
                                                 </ol>
-                                            </div>
+                                            </details>
                                         )}
                                     </div>
                                 ))}

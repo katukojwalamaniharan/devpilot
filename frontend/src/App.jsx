@@ -512,7 +512,7 @@ function App() {
 
     return (
         <div className="flex h-screen flex-col bg-zinc-50 text-zinc-900">
-            <header className="flex h-14 items-center justify-between border-b border-zinc-200 bg-white px-4">
+            <header className="flex h-14 items-center justify-between border-b border-zinc-200/70 bg-white px-4 shadow-[0_1px_0_rgba(0,0,0,0.02)]">
                 <div className="flex items-center gap-3">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 font-mono text-sm font-bold text-white shadow-sm">
                         {'</>'}
@@ -619,7 +619,7 @@ function App() {
             )}
 
             <div className="flex min-h-0 flex-1">
-                <aside className="hidden w-64 flex-col border-r border-zinc-200 bg-zinc-100 p-4 md:flex">
+                <aside className="hidden w-72 flex-col border-r border-zinc-200/70 bg-zinc-50 p-4 md:flex">
                     <button
                         type="button"
                         onClick={startNewRepo}
@@ -654,10 +654,10 @@ function App() {
                                             type="button"
                                             title={repo.githubUrl}
                                             onClick={() => selectRepo(repo)}
-                                            className={`w-full rounded-lg px-3 py-2 text-left ${
+                                            className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
                                                 isSelected
-                                                    ? 'bg-zinc-900 text-white'
-                                                    : 'text-zinc-700 hover:bg-zinc-200'
+                                                    ? 'bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200'
+                                                    : 'text-zinc-700 hover:bg-white hover:shadow-sm'
                                             }`}
                                         >
                       <span className="block truncate text-sm font-medium">
@@ -665,7 +665,7 @@ function App() {
                       </span>
                                             <span
                                                 className={`block truncate text-xs ${
-                                                    isSelected ? 'text-zinc-300' : 'text-zinc-500'
+                                                    isSelected ? 'text-zinc-500' : 'text-zinc-500'
                                                 }`}
                                             >
                         {owner}
@@ -776,7 +776,7 @@ function App() {
                                     <button
                                         type="submit"
                                         disabled={isBusy}
-                                        className="rounded-xl bg-zinc-900 px-5 py-3 font-medium text-white hover:bg-zinc-700 disabled:opacity-60"
+                                        className="rounded-full bg-zinc-900 px-6 py-3 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-60"
                                     >
                                         {addStatus === 'adding'
                                             ? 'Adding...'
@@ -929,7 +929,7 @@ function App() {
                             </div>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto px-6 py-6">
+                        <div className="flex-1 overflow-y-auto bg-zinc-50/60 px-6 py-6">
                             <div className="mx-auto flex max-w-3xl flex-col gap-4">
                                 {messages.length === 0 && (
                                     <p className="text-center text-zinc-500">
@@ -944,8 +944,8 @@ function App() {
                                         key={index}
                                         className={`max-w-[85%] rounded-2xl px-4 py-3 ${
                                             message.role === 'user'
-                                                ? 'self-end bg-zinc-900 text-white'
-                                                : 'self-start border border-zinc-200 bg-white'
+                                                ? 'self-end bg-zinc-900 text-white shadow-sm'
+                                                : 'self-start border border-zinc-100 bg-white shadow-sm'
                                         }`}
                                     >
                                         {message.role === 'user' ? (
@@ -981,13 +981,16 @@ function App() {
                                 ))}
 
                                 {isChatting && (
-                                    <div className="self-start rounded-2xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-500">
-                                        Thinking...
+                                    <div className="flex items-center gap-1.5 self-start rounded-2xl border border-zinc-100 bg-white px-4 py-3.5 shadow-sm">
+                                        <span className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:0ms]" />
+                                        <span className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:150ms]" />
+                                        <span className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:300ms]" />
                                     </div>
                                 )}
 
                                 {isIndexing && (
-                                    <div className="self-start rounded-2xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-500">
+                                    <div className="flex items-center gap-2 self-start rounded-2xl border border-zinc-100 bg-white px-4 py-3 text-sm text-zinc-500 shadow-sm">
+                                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900" />
                                         Indexing this repo...
                                     </div>
                                 )}
@@ -1013,12 +1016,12 @@ function App() {
                                     onChange={(event) => setQuestion(event.target.value)}
                                     placeholder="Ask about this repo..."
                                     disabled={isChatting || isIndexing}
-                                    className="flex-1 rounded-xl border border-zinc-300 px-4 py-3 outline-none focus:border-zinc-900 disabled:opacity-60"
+                                    className="flex-1 rounded-full border border-zinc-200 bg-zinc-50 px-5 py-3 shadow-inner outline-none transition focus:border-zinc-400 focus:bg-white disabled:opacity-60"
                                 />
                                 <button
                                     type="submit"
                                     disabled={isChatting || isIndexing}
-                                    className="rounded-xl bg-zinc-900 px-5 py-3 font-medium text-white hover:bg-zinc-700 disabled:opacity-60"
+                                    className="rounded-full bg-zinc-900 px-6 py-3 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-60"
                                 >
                                     {isChatting ? 'Thinking...' : 'Send'}
                                 </button>

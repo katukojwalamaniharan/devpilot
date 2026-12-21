@@ -1,1 +1,54 @@
 @import "tailwindcss";
+
+/* Class-based dark mode: toggling `dark` on <html> switches the theme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+html {
+    color-scheme: light;
+}
+
+html.dark {
+    color-scheme: dark;
+}
+
+/* Slim, theme-aware scrollbars for the sidebar and chat area. */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(212 212 216) transparent;
+}
+
+.dark * {
+    scrollbar-color: rgb(63 63 70) transparent;
+}
+
+/* Toast entrance. */
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.toast-in {
+    animation: toast-in 0.18s ease-out;
+}
+
+/* Command palette entrance. */
+@keyframes palette-in {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.99);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.palette-in {
+    animation: palette-in 0.15s ease-out;
+}

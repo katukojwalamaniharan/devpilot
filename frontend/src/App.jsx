@@ -8,6 +8,109 @@ function repoParts(githubUrl) {
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080'
 
+const SUGGESTED_QUESTIONS = [
+    'How does authentication work?',
+    'Where is the main entry point?',
+    'Explain the project structure',
+    'How does indexing work?',
+]
+
+const THINKING_STEPS = [
+    'Searching code chunks…',
+    'Reading sources…',
+    'Writing answer…',
+]
+
+const ADD_STEPS = ['Adding repo', 'Fetching files', 'Embedding chunks', 'Ready']
+
+// A GitHub repo URL looks like github.com/owner/repo (scheme optional).
+const GITHUB_REPO_PATTERN =
+    /^(https?:\/\/)?(www\.)?github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/i
+
+function normalizeRepoUrl(value) {
+    let url = value.trim().replace(/\/$/, '')
+    if (url && !/^https?:\/\//i.test(url)) {
+        url = `https://${url}`
+    }
+    return url
+}
+
+// Small inline SVG icons (stroke style, inherit currentColor).
+function Icon({ children, className = 'h-4 w-4' }) {
+    return (
+        <svg
+            className={className}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            {children}
+        </svg>
+    )
+}
+
+const SearchIcon = ({ className }) => (
+    <Icon className={className}>
+        <circle cx="11" cy="11" r="7" />
+        <path d="m21 21-4.3-4.3" />
+    </Icon>
+)
+
+const MenuIcon = ({ className }) => (
+    <Icon className={className}>
+        <path d="M4 6h16M4 12h16M4 18h16" />
+    </Icon>
+)
+
+const CloseIcon = ({ className }) => (
+    <Icon className={className}>
+        <path d="M18 6 6 18M6 6l12 12" />
+    </Icon>
+)
+
+const SunIcon = ({ className }) => (
+    <Icon className={className}>
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </Icon>
+)
+
+const MoonIcon = ({ className }) => (
+    <Icon className={className}>
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+    </Icon>
+)
+
+const CopyIcon = ({ className }) => (
+    <Icon className={className}>
+        <rect x="9" y="9" width="12" height="12" rx="2" />
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </Icon>
+)
+
+const CheckIcon = ({ className }) => (
+    <Icon className={className}>
+        <path d="M20 6 9 17l-5-5" />
+    </Icon>
+)
+
+const ExternalIcon = ({ className }) => (
+    <Icon className={className}>
+        <path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" />
+    </Icon>
+)
+
+const SendIcon = ({ className }) => (
+    <Icon className={className}>
+        <path d="m22 2-7 20-4-9-9-4Z" />
+        <path d="M22 2 11 13" />
+    </Icon>
+)
+
 // Renders the AI answer's simple markdown: **bold**, `code`, bullets,
 // numbered lists and headings. Plain text is shown as-is.
 function renderInline(text, keyPrefix) {
@@ -20,7 +123,7 @@ function renderInline(text, keyPrefix) {
             return (
                 <code
                     key={`${keyPrefix}-${i}`}
-                    className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-[0.85em] break-all"
+                    className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-[0.85em] break-all dark:bg-zinc-800"
                 >
                     {part.slice(1, -1)}
                 </code>
@@ -162,10 +265,193 @@ async function apiFetch(path, options = {}) {
     return response
 }
 
+// Current time in ms, for the step indicators.
+const nowMs = () => Date.now()
+
+function readJsonStorage(key, fallback) {
+    try {
+        return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback))
+    } catch {
+        return fallback
+    }
+}
+
+// Shared by the desktop sidebar and the mobile drawer. `onNavigate`
+// closes the drawer after a tap; it is undefined on desktop.
+function Sidebar({
+    repos,
+    filteredRepos,
+    reposError,
+    repoSearch,
+    onRepoSearchChange,
+    selectedRepoId,
+    indexedRepoIds,
+    repoCounts,
+    chats,
+    selectedChatId,
+    isLoadingChats,
+    user,
+    onNewRepo,
+    onSelectRepo,
+    onNewChat,
+    onSelectChat,
+    onProfile,
+    onAbout,
+    onNavigate,
+}) {
+    const go = (action) => () => {
+        action()
+        onNavigate?.()
+    }
+    return (
+        <>
+            <button
+                type="button"
+                onClick={go(onNewRepo)}
+                className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-3 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] dark:bg-blue-600 dark:hover:bg-blue-500"
+            >
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-base leading-none">
+                    +
+                </span>
+                New repo
+            </button>
+
+            <div className="relative mb-4">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <input
+                    type="text"
+                    value={repoSearch}
+                    onChange={(event) => onRepoSearchChange(event.target.value)}
+                    placeholder="Search repos…"
+                    className="w-full rounded-xl border border-zinc-200 bg-white py-2 pr-3 pl-9 text-sm shadow-sm outline-none transition placeholder:text-zinc-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-800 dark:bg-zinc-900 dark:placeholder:text-zinc-500"
+                />
+            </div>
+
+            <h2 className="text-sm font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+                Repositories
+            </h2>
+
+            {reposError ? (
+                <p className="mt-3 text-sm text-red-600 dark:text-red-400">{reposError}</p>
+            ) : repos.length === 0 ? (
+                <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
+                    {user
+                        ? 'No repos yet. Add one to start.'
+                        : 'Login to see your repos.'}
+                </p>
+            ) : filteredRepos.length === 0 ? (
+                <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
+                    No repos match “{repoSearch.trim()}”.
+                </p>
+            ) : (
+                <div className="mt-3 flex min-h-0 flex-col gap-1 overflow-y-auto">
+                    {filteredRepos.map((repo) => {
+                        const { owner, name } = repoParts(repo.githubUrl)
+                        const isSelected = selectedRepoId === repo.id
+                        const isIndexed =
+                            indexedRepoIds.includes(repo.id) ||
+                            (isSelected && chats.length > 0)
+                        const counts = repoCounts[repo.id]
+                        return (
+                            <div key={repo.id}>
+                                <button
+                                    type="button"
+                                    title={repo.githubUrl}
+                                    onClick={go(() => onSelectRepo(repo))}
+                                    className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
+                                        isSelected
+                                            ? 'bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:text-zinc-50 dark:ring-zinc-700'
+                                            : 'text-zinc-700 hover:bg-white hover:shadow-sm dark:text-zinc-300 dark:hover:bg-zinc-900'
+                                    }`}
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <span
+                                            title={isIndexed ? 'Indexed' : 'Not indexed yet'}
+                                            className={`h-2 w-2 shrink-0 rounded-full ${
+                                                isIndexed
+                                                    ? 'bg-green-500'
+                                                    : 'bg-zinc-300 dark:bg-zinc-600'
+                                            }`}
+                                        />
+                                        <span className="truncate text-sm font-medium">
+                                            {name}
+                                        </span>
+                                    </span>
+                                    <span className="mt-0.5 block truncate pl-4 text-xs text-zinc-500 dark:text-zinc-400">
+                                        {owner}
+                                        {counts &&
+                                            ` · ${counts.fileCount} files · ${counts.chunkCount} chunks`}
+                                    </span>
+                                </button>
+                                {isSelected && (
+                                    <div className="mt-1 ml-3 flex flex-col gap-1 border-l border-zinc-300 pl-2 dark:border-zinc-700">
+                                        <button
+                                            type="button"
+                                            onClick={go(onNewChat)}
+                                            className={`rounded-md px-2 py-1 text-left text-xs font-medium ${
+                                                selectedChatId === null
+                                                    ? 'bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
+                                                    : 'text-zinc-600 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                                            }`}
+                                        >
+                                            + New chat
+                                        </button>
+                                        {isLoadingChats ? (
+                                            <p className="px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                Loading chats...
+                                            </p>
+                                        ) : (
+                                            chats.map((chat) => (
+                                                <button
+                                                    key={chat.id}
+                                                    type="button"
+                                                    title={chat.title}
+                                                    onClick={go(() => onSelectChat(chat))}
+                                                    className={`truncate rounded-md px-2 py-1 text-left text-xs ${
+                                                        selectedChatId === chat.id
+                                                            ? 'bg-zinc-200 font-medium text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
+                                                            : 'text-zinc-600 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                                                    }`}
+                                                >
+                                                    {chat.title}
+                                                </button>
+                                            ))
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )
+                    })}
+                </div>
+            )}
+
+            <div className="mt-auto flex flex-col items-start gap-2 pt-4">
+                {user && (
+                    <button
+                        type="button"
+                        onClick={go(onProfile)}
+                        className="text-left text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                    >
+                        Profile &amp; Settings
+                    </button>
+                )}
+                <button
+                    type="button"
+                    onClick={go(onAbout)}
+                    className="text-left text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+                >
+                    About
+                </button>
+            </div>
+        </>
+    )
+}
+
 function App() {
     const [repos, setRepos] = useState([])
     const [selectedRepoId, setSelectedRepoId] = useState(null)
     const [reposError, setReposError] = useState('')
+    const [repoSearch, setRepoSearch] = useState('')
     const [view, setView] = useState('add')
     const [repoUrl, setRepoUrl] = useState('')
     const [addStatus, setAddStatus] = useState('idle')
@@ -177,13 +463,15 @@ function App() {
     const [question, setQuestion] = useState('')
     const [isChatting, setIsChatting] = useState(false)
     const [isIndexing, setIsIndexing] = useState(false)
-    const [indexedRepoIds, setIndexedRepoIds] = useState(() => {
-        try {
-            return JSON.parse(localStorage.getItem('devpilot.indexedRepoIds') || '[]')
-        } catch {
-            return []
-        }
-    })
+    const [indexedRepoIds, setIndexedRepoIds] = useState(() =>
+        readJsonStorage('devpilot.indexedRepoIds', []),
+    )
+    // File/chunk counts are only known when this browser ran the indexing
+    // (the backend does not return them with the repo list), so they are
+    // remembered locally per repo and never invented.
+    const [repoCounts, setRepoCounts] = useState(() =>
+        readJsonStorage('devpilot.repoCounts', {}),
+    )
     const [chatError, setChatError] = useState('')
     const [user, setUser] = useState(null)
     const [geminiKeyInput, setGeminiKeyInput] = useState(
@@ -191,9 +479,50 @@ function App() {
     )
     const [geminiKeySaved, setGeminiKeySaved] = useState(false)
     const [isCheckingAuth, setIsCheckingAuth] = useState(true)
+    const [theme, setTheme] = useState(() => {
+        const saved = localStorage.getItem('devpilot.theme')
+        if (saved === 'dark' || saved === 'light') return saved
+        return window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+    })
+    const [toasts, setToasts] = useState([])
+    const [drawerOpen, setDrawerOpen] = useState(false)
+    const [paletteOpen, setPaletteOpen] = useState(false)
+    const [paletteQuery, setPaletteQuery] = useState('')
+    const [paletteIndex, setPaletteIndex] = useState(0)
+    const [copiedIndex, setCopiedIndex] = useState(null)
+    // Timestamps drive the thinking / indexing step indicators while the
+    // real request runs.
+    const [chatStartedAt, setChatStartedAt] = useState(0)
+    const [indexStartedAt, setIndexStartedAt] = useState(0)
+    const [now, setNow] = useState(nowMs)
     const messagesEndRef = useRef(null)
     const selectRepoRef = useRef(null)
     const requestSeqRef = useRef(0)
+    const composerRef = useRef(null)
+    const paletteInputRef = useRef(null)
+    const toastIdRef = useRef(0)
+
+    function pushToast(message, type = 'success') {
+        const id = ++toastIdRef.current
+        setToasts((previous) => [...previous.slice(-2), { id, message, type }])
+        window.setTimeout(() => {
+            setToasts((previous) => previous.filter((toast) => toast.id !== id))
+        }, 3600)
+    }
+
+    function toggleTheme() {
+        setTheme((previous) => {
+            const next = previous === 'dark' ? 'light' : 'dark'
+            localStorage.setItem('devpilot.theme', next)
+            return next
+        })
+    }
+
+    useEffect(() => {
+        document.documentElement.classList.toggle('dark', theme === 'dark')
+    }, [theme])
 
     useEffect(() => {
         async function loadCurrentUserAndRepos() {
@@ -244,12 +573,57 @@ function App() {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
     }, [messages, isChatting, isIndexing])
 
+    // Tick while a request runs so the step indicators can advance.
+    const isBusy = addStatus !== 'idle'
+    useEffect(() => {
+        if (!isChatting && !isIndexing && !isBusy) return undefined
+        const timer = window.setInterval(() => setNow(nowMs()), 400)
+        return () => window.clearInterval(timer)
+    }, [isChatting, isIndexing, isBusy])
+
+    // Auto-grow the composer with its content, up to a cap.
+    useEffect(() => {
+        const textarea = composerRef.current
+        if (!textarea) return
+        textarea.style.height = 'auto'
+        textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`
+    }, [question, view])
+
+    // Ctrl/⌘K opens the command palette from anywhere.
+    useEffect(() => {
+        function handleKeyDown(event) {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault()
+                setPaletteQuery('')
+                setPaletteIndex(0)
+                setPaletteOpen((previous) => !previous)
+            }
+        }
+        window.addEventListener('keydown', handleKeyDown)
+        return () => window.removeEventListener('keydown', handleKeyDown)
+    }, [])
+
+    useEffect(() => {
+        if (paletteOpen) {
+            paletteInputRef.current?.focus()
+        }
+    }, [paletteOpen])
+
     const selectedRepo = repos.find((repo) => repo.id === selectedRepoId)
 
-    function markIndexed(repoId) {
+    function markIndexed(repoId, result) {
         setIndexedRepoIds((previous) =>
             previous.includes(repoId) ? previous : [...previous, repoId],
         )
+        if (result && result.fileCount != null && result.chunkCount != null) {
+            setRepoCounts((previous) => ({
+                ...previous,
+                [repoId]: {
+                    fileCount: result.fileCount,
+                    chunkCount: result.chunkCount,
+                },
+            }))
+        }
     }
 
     async function loadChats(repoId) {
@@ -323,6 +697,7 @@ function App() {
         if (!selectedRepoId || isChatting) {
             return
         }
+        setView('chat')
         try {
             await openChat(selectedRepoId, chat)
         } catch {
@@ -339,6 +714,9 @@ function App() {
         setMessages([])
         setQuestion('')
         setChatError('')
+        if (selectedRepoId) {
+            setView('chat')
+        }
     }
 
     useEffect(() => {
@@ -360,18 +738,15 @@ function App() {
         setAddError('')
     }
 
-    function handleMobileRepoChange(event) {
-        const repo = repos.find((saved) => saved.id === Number(event.target.value))
-        if (repo) {
-            selectRepo(repo)
-        }
-    }
-
     async function handleAddAndIndex(event) {
         event.preventDefault()
-        const url = repoUrl.trim().replace(/\/$/, '')
+        const url = normalizeRepoUrl(repoUrl)
         if (!url) {
             setAddError('Enter a GitHub repository URL.')
+            return
+        }
+        if (!GITHUB_REPO_PATTERN.test(repoUrl.trim())) {
+            setAddError('That does not look like a GitHub repo URL. Use https://github.com/owner/repo.')
             return
         }
 
@@ -409,6 +784,8 @@ function App() {
             localStorage.removeItem('devpilot.selectedChatId')
             setChats([])
             setSelectedChatId(null)
+            setIndexStartedAt(nowMs())
+            setNow(nowMs())
             setAddStatus('indexing')
 
             const indexResponse = await apiFetch(
@@ -422,7 +799,7 @@ function App() {
                 )
             }
             const result = await indexResponse.json()
-            markIndexed(repo.id)
+            markIndexed(repo.id, result)
 
             setRepoUrl('')
             setMessages([
@@ -432,9 +809,17 @@ function App() {
                     sources: [],
                 },
             ])
+            setAddStatus('ready')
+            pushToast(
+                `Indexed ${repoParts(repo.githubUrl).name}: ${result.fileCount} files, ${result.chunkCount} chunks`,
+            )
+            // Let the "Ready" step show briefly before opening the chat.
+            await new Promise((resolve) => window.setTimeout(resolve, 900))
             setView('chat')
         } catch (error) {
-            setAddError(error.message || 'Something went wrong.')
+            const message = error.message || 'Something went wrong.'
+            setAddError(message)
+            pushToast(message, 'error')
         } finally {
             setAddStatus('idle')
         }
@@ -446,6 +831,8 @@ function App() {
         }
 
         setChatError('')
+        setIndexStartedAt(nowMs())
+        setNow(nowMs())
         setIsIndexing(true)
 
         try {
@@ -458,7 +845,10 @@ function App() {
                 throw new Error(errorData.error || 'Indexing failed.')
             }
             const result = await response.json()
-            markIndexed(selectedRepoId)
+            markIndexed(selectedRepoId, result)
+            pushToast(
+                `Indexed ${result.fileCount} files into ${result.chunkCount} chunks`,
+            )
 
             setMessages((previous) => [
                 ...previous,
@@ -469,16 +859,18 @@ function App() {
                 },
             ])
         } catch (error) {
-            setChatError(error.message || 'Something went wrong.')
+            const message = error.message || 'Something went wrong.'
+            setChatError(message)
+            pushToast(message, 'error')
         } finally {
             setIsIndexing(false)
         }
     }
 
-    async function handleAsk(event) {
-        event.preventDefault()
-        const text = question.trim()
-        if (!text || !selectedRepoId) {
+    async function handleAsk(event, presetQuestion) {
+        event?.preventDefault()
+        const text = (presetQuestion ?? question).trim()
+        if (!text || !selectedRepoId || isChatting) {
             return
         }
 
@@ -488,6 +880,8 @@ function App() {
             ...previous,
             { role: 'user', content: text, sources: [] },
         ])
+        setChatStartedAt(nowMs())
+        setNow(nowMs())
         setIsChatting(true)
 
         try {
@@ -517,7 +911,9 @@ function App() {
                 }
             }
         } catch (error) {
-            setChatError(error.message || 'Something went wrong.')
+            const message = error.message || 'Something went wrong.'
+            setChatError(message)
+            pushToast(message, 'error')
             setQuestion(text)
         } finally {
             setIsChatting(false)
@@ -538,6 +934,18 @@ function App() {
             localStorage.removeItem('devpilot.selectedChatId')
             setView('add')
             setReposError('')
+            setDrawerOpen(false)
+        }
+    }
+
+    async function copyAnswer(message, index) {
+        try {
+            await navigator.clipboard.writeText(message.content)
+            setCopiedIndex(index)
+            pushToast('Copied to clipboard')
+            window.setTimeout(() => setCopiedIndex(null), 2000)
+        } catch {
+            pushToast('Could not copy. Your browser blocked clipboard access.', 'error')
         }
     }
 
@@ -545,31 +953,172 @@ function App() {
         localStorage.setItem('devpilot.indexedRepoIds', JSON.stringify(indexedRepoIds))
     }, [indexedRepoIds])
 
-    const isBusy = addStatus !== 'idle'
+    useEffect(() => {
+        localStorage.setItem('devpilot.repoCounts', JSON.stringify(repoCounts))
+    }, [repoCounts])
+
     const isSelectedRepoIndexed =
         indexedRepoIds.includes(selectedRepoId) || chats.length > 0
 
+    const filteredRepos = repos.filter((repo) => {
+        const query = repoSearch.trim().toLowerCase()
+        if (!query) return true
+        const { owner, name } = repoParts(repo.githubUrl)
+        return (
+            name.toLowerCase().includes(query) ||
+            (owner || '').toLowerCase().includes(query)
+        )
+    })
+
+    // Thinking steps advance on a timer while the real chat request runs.
+    const chatElapsed = now - chatStartedAt
+    const thinkingStep = chatElapsed < 1400 ? 0 : chatElapsed < 3400 ? 1 : 2
+
+    // Add-repo progress: real phases, with the indexing phase split into
+    // fetching / embedding sub-steps on a timer (the backend reports no
+    // intermediate progress).
+    const indexElapsed = now - indexStartedAt
+    const addStep =
+        addStatus === 'adding'
+            ? 0
+            : addStatus === 'indexing'
+              ? indexElapsed < 5000
+                  ? 1
+                  : 2
+              : addStatus === 'ready'
+                ? 3
+                : -1
+    const reindexStep = indexElapsed < 5000 ? 'Fetching files…' : 'Embedding chunks…'
+
+    const trimmedRepoUrl = repoUrl.trim()
+    const repoUrlState = !trimmedRepoUrl
+        ? 'empty'
+        : GITHUB_REPO_PATTERN.test(trimmedRepoUrl)
+          ? 'valid'
+          : 'invalid'
+
+    // Command palette items: actions first, then repos, then this repo's chats.
+    const paletteItems = [
+        { id: 'action-new-repo', label: 'New repo', hint: 'Action', run: startNewRepo },
+        ...(selectedRepoId
+            ? [{ id: 'action-new-chat', label: 'New chat', hint: 'Action', run: startNewChat }]
+            : []),
+        ...(user
+            ? [{ id: 'action-profile', label: 'Profile & Settings', hint: 'Action', run: () => setView('profile') }]
+            : []),
+        { id: 'action-about', label: 'About DevPilot', hint: 'Action', run: () => setView('about') },
+        {
+            id: 'action-theme',
+            label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+            hint: 'Action',
+            run: toggleTheme,
+        },
+        ...repos.map((repo) => {
+            const { owner, name } = repoParts(repo.githubUrl)
+            return {
+                id: `repo-${repo.id}`,
+                label: name,
+                hint: `Repository · ${owner}`,
+                run: () => selectRepo(repo),
+            }
+        }),
+        ...chats.map((chat) => ({
+            id: `chat-${chat.id}`,
+            label: chat.title,
+            hint: 'Chat',
+            run: () => selectChat(chat),
+        })),
+    ].filter((item) => {
+        const query = paletteQuery.trim().toLowerCase()
+        if (!query) return true
+        return (
+            item.label.toLowerCase().includes(query) ||
+            item.hint.toLowerCase().includes(query)
+        )
+    })
+
+    function runPaletteItem(item) {
+        setPaletteOpen(false)
+        setDrawerOpen(false)
+        item.run()
+    }
+
+    function handlePaletteKeyDown(event) {
+        if (event.key === 'ArrowDown') {
+            event.preventDefault()
+            setPaletteIndex((previous) =>
+                Math.min(previous + 1, paletteItems.length - 1),
+            )
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault()
+            setPaletteIndex((previous) => Math.max(previous - 1, 0))
+        } else if (event.key === 'Enter') {
+            event.preventDefault()
+            const item = paletteItems[paletteIndex]
+            if (item) runPaletteItem(item)
+        } else if (event.key === 'Escape') {
+            setPaletteOpen(false)
+        }
+    }
+
     return (
-        <div className="flex h-screen flex-col bg-zinc-50 text-zinc-900">
-            <header className="flex h-14 items-center justify-between border-b border-zinc-200/70 bg-white px-4 shadow-[0_1px_0_rgba(0,0,0,0.02)]">
+        <div className="flex h-screen flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+            <header className="flex h-14 items-center justify-between border-b border-zinc-200/70 bg-white px-4 shadow-[0_1px_0_rgba(0,0,0,0.02)] dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 font-mono text-sm font-bold text-white shadow-sm">
+                    <button
+                        type="button"
+                        aria-label="Open menu"
+                        onClick={() => setDrawerOpen(true)}
+                        className="rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 md:hidden dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+                    >
+                        <MenuIcon className="h-5 w-5" />
+                    </button>
+                    <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 font-mono text-sm font-bold text-white shadow-sm dark:bg-blue-600">
                         {'</>'}
+                        <span className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full bg-orange-500 ring-2 ring-white dark:ring-zinc-900" />
                     </span>
                     <span className="leading-tight">
                         <span className="block text-lg font-semibold">DevPilot</span>
-                        <span className="hidden text-xs text-zinc-500 sm:block">
+                        <span className="hidden text-xs text-zinc-500 sm:block dark:text-zinc-400">
                             Chat with any repository
                         </span>
                     </span>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2 sm:gap-3">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setPaletteQuery('')
+                            setPaletteIndex(0)
+                            setPaletteOpen(true)
+                        }}
+                        className="hidden items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-500 transition hover:border-zinc-300 hover:text-zinc-700 sm:flex dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                    >
+                        <SearchIcon className="h-3.5 w-3.5" />
+                        Search
+                        <kbd className="rounded border border-zinc-300 bg-white px-1 font-sans text-[10px] dark:border-zinc-600 dark:bg-zinc-900">
+                            Ctrl K
+                        </kbd>
+                    </button>
+                    <button
+                        type="button"
+                        aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                        title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                        onClick={toggleTheme}
+                        className="rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+                    >
+                        {theme === 'dark' ? (
+                            <SunIcon className="h-5 w-5" />
+                        ) : (
+                            <MoonIcon className="h-5 w-5" />
+                        )}
+                    </button>
                     {user ? (
                         <>
                             <button
                                 type="button"
                                 onClick={() => setView('profile')}
-                                className="flex items-center gap-2 text-sm text-zinc-700 hover:text-zinc-900"
+                                className="flex items-center gap-2 text-sm text-zinc-700 hover:text-zinc-900 dark:text-zinc-200 dark:hover:text-zinc-50"
                             >
                                 <img
                                     src={user.avatarUrl}
@@ -581,7 +1130,7 @@ function App() {
                             <button
                                 type="button"
                                 onClick={handleLogout}
-                                className="text-sm text-zinc-600 hover:text-zinc-900"
+                                className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-50"
                             >
                                 Logout
                             </button>
@@ -590,186 +1139,89 @@ function App() {
                         !isCheckingAuth && (
                             <a
                                 href={`${API_BASE}/oauth2/authorization/github`}
-                                className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700"
+                                className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-blue-600 dark:hover:bg-blue-500"
                             >
                                 Login with GitHub
                             </a>
                         )
                     )}
-                    <button
-                        type="button"
-                        onClick={() => setView('about')}
-                        className="text-sm text-zinc-600 hover:text-zinc-900 md:hidden"
-                    >
-                        About
-                    </button>
                 </div>
             </header>
 
-            <div className="flex gap-2 border-b border-zinc-200 bg-white p-3 md:hidden">
-                <select
-                    value={selectedRepoId ?? ''}
-                    onChange={handleMobileRepoChange}
-                    className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900"
-                >
-                    <option value="">Select a repo</option>
-                    {repos.map((repo) => {
-                        const { owner, name } = repoParts(repo.githubUrl)
-                        return (
-                            <option key={repo.id} value={repo.id}>
-                                {name} · {owner}
-                            </option>
-                        )
-                    })}
-                </select>
-                <button
-                    type="button"
-                    onClick={startNewRepo}
-                    className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white"
-                >
-                    + New
-                </button>
-            </div>
-
-            {selectedRepoId && view === 'chat' && chats.length > 0 && (
-                <div className="border-b border-zinc-200 bg-white p-3 md:hidden">
-                    <select
-                        value={selectedChatId ?? ''}
-                        onChange={(event) => {
-                            const chat = chats.find(
-                                (saved) => saved.id === Number(event.target.value),
-                            )
-                            if (chat) {
-                                selectChat(chat)
-                            } else {
-                                startNewChat()
-                            }
-                        }}
-                        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900"
-                    >
-                        <option value="">+ New chat</option>
-                        {chats.map((chat) => (
-                            <option key={chat.id} value={chat.id}>
-                                {chat.title}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-            )}
-
-            <div className="flex min-h-0 flex-1">
-                <aside className="hidden w-72 flex-col border-r border-zinc-200/70 bg-zinc-50 p-4 md:flex">
+            {/* Mobile drawer sidebar (replaces the old select dropdowns). */}
+            <div
+                aria-hidden={!drawerOpen}
+                onClick={() => setDrawerOpen(false)}
+                className={`fixed inset-0 z-40 bg-black/40 transition-opacity md:hidden ${
+                    drawerOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
+                }`}
+            />
+            <aside
+                className={`fixed top-0 left-0 z-50 flex h-full w-72 flex-col bg-zinc-50 p-4 shadow-xl transition-transform md:hidden dark:bg-zinc-950 ${
+                    drawerOpen ? 'translate-x-0' : '-translate-x-full'
+                }`}
+            >
+                <div className="mb-3 flex items-center justify-between">
+                    <span className="flex items-center gap-2">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 font-mono text-xs font-bold text-white dark:bg-blue-600">
+                            {'</>'}
+                        </span>
+                        <span className="font-semibold">DevPilot</span>
+                    </span>
                     <button
                         type="button"
-                        onClick={startNewRepo}
-                        className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-3 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98]"
+                        aria-label="Close menu"
+                        onClick={() => setDrawerOpen(false)}
+                        className="rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
                     >
-                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-base leading-none">
-                            +
-                        </span>
-                        New repo
+                        <CloseIcon className="h-5 w-5" />
                     </button>
+                </div>
+                <Sidebar
+                        repos={repos}
+                        filteredRepos={filteredRepos}
+                        reposError={reposError}
+                        repoSearch={repoSearch}
+                        onRepoSearchChange={setRepoSearch}
+                        selectedRepoId={selectedRepoId}
+                        indexedRepoIds={indexedRepoIds}
+                        repoCounts={repoCounts}
+                        chats={chats}
+                        selectedChatId={selectedChatId}
+                        isLoadingChats={isLoadingChats}
+                        user={user}
+                        onNewRepo={startNewRepo}
+                        onSelectRepo={selectRepo}
+                        onNewChat={startNewChat}
+                        onSelectChat={selectChat}
+                        onProfile={() => setView('profile')}
+                        onAbout={() => setView('about')}
+                        onNavigate={() => setDrawerOpen(false)}
+                    />
+            </aside>
 
-                    <h2 className="text-sm font-semibold tracking-wide text-zinc-500 uppercase">
-                        Repositories
-                    </h2>
-
-                    {reposError ? (
-                        <p className="mt-3 text-sm text-red-600">{reposError}</p>
-                    ) : repos.length === 0 ? (
-                        <p className="mt-3 text-sm text-zinc-500">
-                            {user
-                                ? 'No repos yet. Add one to start.'
-                                : 'Login to see your repos.'}
-                        </p>
-                    ) : (
-                        <div className="mt-3 flex min-h-0 flex-col gap-1 overflow-y-auto">
-                            {repos.map((repo) => {
-                                const { owner, name } = repoParts(repo.githubUrl)
-                                const isSelected = selectedRepoId === repo.id
-                                return (
-                                    <div key={repo.id}>
-                                        <button
-                                            type="button"
-                                            title={repo.githubUrl}
-                                            onClick={() => selectRepo(repo)}
-                                            className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
-                                                isSelected
-                                                    ? 'bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200'
-                                                    : 'text-zinc-700 hover:bg-white hover:shadow-sm'
-                                            }`}
-                                        >
-                      <span className="block truncate text-sm font-medium">
-                        {name}
-                      </span>
-                                            <span
-                                                className={`block truncate text-xs ${
-                                                    isSelected ? 'text-zinc-500' : 'text-zinc-500'
-                                                }`}
-                                            >
-                        {owner}
-                      </span>
-                                        </button>
-                                        {isSelected && (
-                                            <div className="mt-1 ml-3 flex flex-col gap-1 border-l border-zinc-300 pl-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={startNewChat}
-                                                    className={`rounded-md px-2 py-1 text-left text-xs font-medium ${
-                                                        selectedChatId === null
-                                                            ? 'bg-zinc-200 text-zinc-900'
-                                                            : 'text-zinc-600 hover:bg-zinc-200'
-                                                    }`}
-                                                >
-                                                    + New chat
-                                                </button>
-                                                {isLoadingChats ? (
-                                                    <p className="px-2 py-1 text-xs text-zinc-500">
-                                                        Loading chats...
-                                                    </p>
-                                                ) : (
-                                                    chats.map((chat) => (
-                                                        <button
-                                                            key={chat.id}
-                                                            type="button"
-                                                            title={chat.title}
-                                                            onClick={() => selectChat(chat)}
-                                                            className={`truncate rounded-md px-2 py-1 text-left text-xs ${
-                                                                selectedChatId === chat.id
-                                                                    ? 'bg-zinc-200 font-medium text-zinc-900'
-                                                                    : 'text-zinc-600 hover:bg-zinc-200'
-                                                            }`}
-                                                        >
-                                                            {chat.title}
-                                                        </button>
-                                                    ))
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
-                                )
-                            })}
-                        </div>
-                    )}
-
-                    <div className="mt-auto flex flex-col items-start gap-2 pt-4">
-                        {user && (
-                            <button
-                                type="button"
-                                onClick={() => setView('profile')}
-                                className="text-left text-sm text-zinc-600 hover:text-zinc-900"
-                            >
-                                Profile &amp; Settings
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => setView('about')}
-                            className="text-left text-sm text-zinc-600 hover:text-zinc-900"
-                        >
-                            About
-                        </button>
-                    </div>
+            <div className="flex min-h-0 flex-1">
+                <aside className="hidden w-72 flex-col border-r border-zinc-200/70 bg-zinc-50 p-4 md:flex dark:border-zinc-800 dark:bg-zinc-950">
+                    <Sidebar
+                        repos={repos}
+                        filteredRepos={filteredRepos}
+                        reposError={reposError}
+                        repoSearch={repoSearch}
+                        onRepoSearchChange={setRepoSearch}
+                        selectedRepoId={selectedRepoId}
+                        indexedRepoIds={indexedRepoIds}
+                        repoCounts={repoCounts}
+                        chats={chats}
+                        selectedChatId={selectedChatId}
+                        isLoadingChats={isLoadingChats}
+                        user={user}
+                        onNewRepo={startNewRepo}
+                        onSelectRepo={selectRepo}
+                        onNewChat={startNewChat}
+                        onSelectChat={selectChat}
+                        onProfile={() => setView('profile')}
+                        onAbout={() => setView('about')}
+                    />
                 </aside>
 
                 {view === 'add' ? (
@@ -778,57 +1230,125 @@ function App() {
                             <h1 className="text-center text-3xl font-semibold">
                                 Chat with any repository
                             </h1>
-                            <p className="mt-2 text-center text-zinc-500">
+                            <p className="mt-2 text-center text-zinc-500 dark:text-zinc-400">
                                 Paste a GitHub repo URL. DevPilot indexes it, then answers
                                 questions with sources.
                             </p>
 
                             {isCheckingAuth ? (
-                                <div className="mt-6 flex flex-col items-center gap-2 text-center text-zinc-500">
-                                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900" />
+                                <div className="mt-6 flex flex-col items-center gap-2 text-center text-zinc-500 dark:text-zinc-400">
+                                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900 dark:border-zinc-700 dark:border-t-zinc-100" />
                                     <p>Connecting…</p>
                                 </div>
                             ) : !user ? (
                                 <div className="mt-6 text-center">
                                     <a
                                         href={`${API_BASE}/oauth2/authorization/github`}
-                                        className="inline-block rounded-full bg-zinc-900 px-6 py-3 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98]"
+                                        className="inline-block rounded-full bg-zinc-900 px-6 py-3 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] dark:bg-blue-600 dark:hover:bg-blue-500"
                                     >
                                         Login with GitHub
                                     </a>
-                                    <p className="mt-3 text-sm text-zinc-500">
+                                    <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
                                         Login to save repos and keep your chats private.
                                     </p>
                                 </div>
                             ) : (
-                                <form
-                                    onSubmit={handleAddAndIndex}
-                                    className="mt-6 flex flex-col gap-2 sm:flex-row"
-                                >
-                                    <input
-                                        type="url"
-                                        value={repoUrl}
-                                        onChange={(event) => setRepoUrl(event.target.value)}
-                                        placeholder="https://github.com/owner/repo"
-                                        disabled={isBusy}
-                                        className="flex-1 rounded-full border border-zinc-200 bg-white px-5 py-3 shadow-sm outline-none transition focus:border-zinc-400 disabled:opacity-60"
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={isBusy}
-                                        className="rounded-full bg-zinc-900 px-6 py-3 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-60"
+                                <>
+                                    <form
+                                        onSubmit={handleAddAndIndex}
+                                        className="mt-6 flex flex-col gap-2 sm:flex-row"
                                     >
-                                        {addStatus === 'adding'
-                                            ? 'Adding...'
-                                            : addStatus === 'indexing'
-                                                ? 'Indexing...'
-                                                : 'Add & Index'}
-                                    </button>
-                                </form>
+                                        <input
+                                            type="text"
+                                            inputMode="url"
+                                            value={repoUrl}
+                                            onChange={(event) => setRepoUrl(event.target.value)}
+                                            placeholder="https://github.com/owner/repo"
+                                            disabled={isBusy}
+                                            className={`flex-1 rounded-full border bg-white px-5 py-3 shadow-sm outline-none transition disabled:opacity-60 dark:bg-zinc-900 ${
+                                                repoUrlState === 'invalid'
+                                                    ? 'border-red-300 focus:border-red-400 focus:ring-2 focus:ring-red-500/20 dark:border-red-800'
+                                                    : repoUrlState === 'valid'
+                                                      ? 'border-green-300 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 dark:border-green-800'
+                                                      : 'border-zinc-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700'
+                                            }`}
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={isBusy}
+                                            className="rounded-full bg-zinc-900 px-6 py-3 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
+                                        >
+                                            {addStatus === 'adding'
+                                                ? 'Adding...'
+                                                : addStatus === 'indexing'
+                                                  ? 'Indexing...'
+                                                  : addStatus === 'ready'
+                                                    ? 'Ready'
+                                                    : 'Add & Index'}
+                                        </button>
+                                    </form>
+
+                                    {repoUrlState === 'valid' && !isBusy && (
+                                        <p className="mt-2 flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400">
+                                            <CheckIcon className="h-4 w-4" />
+                                            Looks like a valid GitHub repo URL.
+                                        </p>
+                                    )}
+                                    {repoUrlState === 'invalid' && !isBusy && (
+                                        <p className="mt-2 text-sm text-red-600 dark:text-red-400">
+                                            Enter a URL like https://github.com/owner/repo
+                                        </p>
+                                    )}
+
+                                    {isBusy && (
+                                        <ol className="mx-auto mt-6 flex max-w-md flex-col gap-2.5">
+                                            {ADD_STEPS.map((step, stepIndex) => {
+                                                const state =
+                                                    stepIndex < addStep
+                                                        ? 'done'
+                                                        : stepIndex === addStep
+                                                          ? addStatus === 'ready'
+                                                              ? 'done'
+                                                              : 'active'
+                                                          : 'pending'
+                                                return (
+                                                    <li
+                                                        key={step}
+                                                        className={`flex items-center gap-3 text-sm ${
+                                                            state === 'pending'
+                                                                ? 'text-zinc-400 dark:text-zinc-500'
+                                                                : 'text-zinc-800 dark:text-zinc-100'
+                                                        }`}
+                                                    >
+                                                        {state === 'done' ? (
+                                                            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-green-500 text-white">
+                                                                <CheckIcon className="h-3 w-3" />
+                                                            </span>
+                                                        ) : state === 'active' ? (
+                                                            <span className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-300 border-t-blue-600 dark:border-zinc-700 dark:border-t-blue-400" />
+                                                        ) : (
+                                                            <span className="h-5 w-5 rounded-full border-2 border-zinc-200 dark:border-zinc-700" />
+                                                        )}
+                                                        <span
+                                                            className={
+                                                                state === 'active'
+                                                                    ? 'font-medium'
+                                                                    : ''
+                                                            }
+                                                        >
+                                                            {step}
+                                                            {state === 'active' ? '…' : ''}
+                                                        </span>
+                                                    </li>
+                                                )
+                                            })}
+                                        </ol>
+                                    )}
+                                </>
                             )}
 
                             {addError && (
-                                <p className="mt-3 text-center text-sm text-red-600">
+                                <p className="mt-3 text-center text-sm text-red-600 dark:text-red-400">
                                     {addError}
                                 </p>
                             )}
@@ -840,7 +1360,7 @@ function App() {
                             <button
                                 type="button"
                                 onClick={() => setView(selectedRepoId ? 'chat' : 'add')}
-                                className="text-sm text-zinc-600 hover:text-zinc-900"
+                                className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
                             >
                                 ← Back
                             </button>
@@ -855,28 +1375,28 @@ function App() {
                                     <h1 className="text-2xl font-semibold">
                                         {user.name || user.login}
                                     </h1>
-                                    <p className="text-zinc-500">@{user.login}</p>
+                                    <p className="text-zinc-500 dark:text-zinc-400">@{user.login}</p>
                                 </div>
                             </div>
 
                             <h2 className="mt-10 font-semibold">Profile</h2>
-                            <dl className="mt-3 flex flex-col gap-2 text-sm text-zinc-600">
-                                <div className="flex justify-between border-b border-zinc-200 py-2">
+                            <dl className="mt-3 flex flex-col gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                                <div className="flex justify-between border-b border-zinc-200 py-2 dark:border-zinc-800">
                                     <dt>GitHub username</dt>
-                                    <dd className="font-medium text-zinc-900">{user.login}</dd>
+                                    <dd className="font-medium text-zinc-900 dark:text-zinc-50">{user.login}</dd>
                                 </div>
-                                <div className="flex justify-between border-b border-zinc-200 py-2">
+                                <div className="flex justify-between border-b border-zinc-200 py-2 dark:border-zinc-800">
                                     <dt>Saved repos</dt>
-                                    <dd className="font-medium text-zinc-900">{repos.length}</dd>
+                                    <dd className="font-medium text-zinc-900 dark:text-zinc-50">{repos.length}</dd>
                                 </div>
-                                <div className="flex justify-between border-b border-zinc-200 py-2">
+                                <div className="flex justify-between border-b border-zinc-200 py-2 dark:border-zinc-800">
                                     <dt>GitHub profile</dt>
                                     <dd>
                                         <a
                                             href={user.profileUrl}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="font-medium text-zinc-900 underline"
+                                            className="font-medium text-zinc-900 underline dark:text-zinc-50"
                                         >
                                             Open on GitHub
                                         </a>
@@ -886,10 +1406,31 @@ function App() {
 
                             <h2 className="mt-10 font-semibold">Settings</h2>
 
+                            <div className="mt-4 flex items-center justify-between border-b border-zinc-200 py-3 dark:border-zinc-800">
+                                <div>
+                                    <p className="text-sm font-semibold">Appearance</p>
+                                    <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                                        {theme === 'dark' ? 'Dark mode is on.' : 'Light mode is on.'}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={toggleTheme}
+                                    className="flex items-center gap-2 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                >
+                                    {theme === 'dark' ? (
+                                        <SunIcon className="h-4 w-4" />
+                                    ) : (
+                                        <MoonIcon className="h-4 w-4" />
+                                    )}
+                                    {theme === 'dark' ? 'Light' : 'Dark'}
+                                </button>
+                            </div>
+
                             <h3 className="mt-6 text-sm font-semibold">
                                 Your Gemini API key (optional)
                             </h3>
-                            <p className="mt-2 text-sm leading-6 text-zinc-600">
+                            <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
                                 Add your own free Gemini key so indexing and chat
                                 use your quota. It is stored only in this browser,
                                 never on our server.{' '}
@@ -897,7 +1438,7 @@ function App() {
                                     href="https://aistudio.google.com/apikey"
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="font-medium text-zinc-900 underline"
+                                    className="font-medium text-zinc-900 underline dark:text-zinc-50"
                                 >
                                     Get a free key
                                 </a>
@@ -911,7 +1452,7 @@ function App() {
                                         setGeminiKeySaved(false)
                                     }}
                                     placeholder="Paste Gemini API key"
-                                    className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900"
+                                    className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900"
                                 />
                                 <button
                                     type="button"
@@ -919,30 +1460,32 @@ function App() {
                                         const key = geminiKeyInput.trim()
                                         if (key) {
                                             localStorage.setItem('devpilot.geminiApiKey', key)
+                                            pushToast('Gemini key saved in this browser')
                                         } else {
                                             localStorage.removeItem('devpilot.geminiApiKey')
+                                            pushToast('Gemini key removed from this browser')
                                         }
                                         setGeminiKeySaved(true)
                                     }}
-                                    className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700"
+                                    className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-blue-600 dark:hover:bg-blue-500"
                                 >
                                     Save
                                 </button>
                             </div>
                             {geminiKeySaved && (
-                                <p className="mt-2 text-sm text-green-700">
+                                <p className="mt-2 text-sm text-green-700 dark:text-green-400">
                                     Saved in this browser.
                                 </p>
                             )}
 
-                            <p className="mt-6 text-sm leading-6 text-zinc-600">
+                            <p className="mt-6 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
                                 DevPilot is connected to GitHub with basic profile
                                 permission only.
                             </p>
                             <button
                                 type="button"
                                 onClick={handleLogout}
-                                className="mt-4 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100"
+                                className="mt-4 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
                             >
                                 Logout from DevPilot
                             </button>
@@ -954,13 +1497,13 @@ function App() {
                             <button
                                 type="button"
                                 onClick={() => setView(selectedRepoId ? 'chat' : 'add')}
-                                className="text-sm text-zinc-600 hover:text-zinc-900"
+                                className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
                             >
                                 ← Back
                             </button>
 
                             <h1 className="mt-4 text-3xl font-semibold">About DevPilot</h1>
-                            <p className="mt-3 leading-7 text-zinc-600">
+                            <p className="mt-3 leading-7 text-zinc-600 dark:text-zinc-300">
                                 DevPilot lets you chat with a GitHub repository. It reads the
                                 code, stores it as searchable chunks, and answers questions
                                 using only that code — with the source files shown for every
@@ -968,20 +1511,20 @@ function App() {
                             </p>
 
                             <h2 className="mt-8 font-semibold">How it works</h2>
-                            <ol className="mt-3 flex flex-col gap-2 text-zinc-600">
+                            <ol className="mt-3 flex flex-col gap-2 text-zinc-600 dark:text-zinc-300">
                                 <li>1. Paste a public GitHub repo URL.</li>
                                 <li>2. DevPilot indexes the useful code files.</li>
                                 <li>3. Ask questions and get answers with sources.</li>
                             </ol>
 
                             <h2 className="mt-8 font-semibold">Built with</h2>
-                            <p className="mt-3 leading-7 text-zinc-600">
+                            <p className="mt-3 leading-7 text-zinc-600 dark:text-zinc-300">
                                 Java, Spring Boot, Spring AI, PostgreSQL with pgvector,
                                 Google Gemini, React, Vite, and Tailwind CSS.
                             </p>
 
                             <h2 className="mt-8 font-semibold">Current limitation</h2>
-                            <p className="mt-3 leading-7 text-zinc-600">
+                            <p className="mt-3 leading-7 text-zinc-600 dark:text-zinc-300">
                                 Public repositories only for now. Indexing uses your
                                 GitHub sign-in token, so large repos work, but very
                                 large repos take a few minutes because embedding
@@ -990,16 +1533,29 @@ function App() {
                         </div>
                     </main>
                 ) : (
+
                     <main className="flex min-w-0 flex-1 flex-col">
-                        <div className="flex items-start justify-between gap-4 border-b border-zinc-200 bg-white px-6 py-4">
+                        <div className="flex items-start justify-between gap-4 border-b border-zinc-200 bg-white px-6 py-4 dark:border-zinc-800 dark:bg-zinc-900">
                             <div className="min-w-0">
-                                <h1 className="truncate font-semibold">
-                                    {selectedRepo
-                                        ? repoParts(selectedRepo.githubUrl).name
-                                        : 'Repository'}
+                                <h1 className="flex items-center gap-2 truncate font-semibold">
+                                    <span
+                                        title={isSelectedRepoIndexed ? 'Indexed' : 'Not indexed yet'}
+                                        className={`h-2 w-2 shrink-0 rounded-full ${
+                                            isSelectedRepoIndexed
+                                                ? 'bg-green-500'
+                                                : 'bg-zinc-300 dark:bg-zinc-600'
+                                        }`}
+                                    />
+                                    <span className="truncate">
+                                        {selectedRepo
+                                            ? repoParts(selectedRepo.githubUrl).name
+                                            : 'Repository'}
+                                    </span>
                                 </h1>
-                                <p className="truncate text-sm text-zinc-500">
+                                <p className="truncate text-sm text-zinc-500 dark:text-zinc-400">
                                     {selectedRepo?.githubUrl}
+                                    {selectedRepo && repoCounts[selectedRepo.id] &&
+                                        ` · ${repoCounts[selectedRepo.id].fileCount} files · ${repoCounts[selectedRepo.id].chunkCount} chunks`}
                                 </p>
                             </div>
                             <div className="flex shrink-0 gap-2">
@@ -1007,7 +1563,7 @@ function App() {
                                     type="button"
                                     onClick={handleIndexSelected}
                                     disabled={isIndexing || isChatting}
-                                    className="shrink-0 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-60"
+                                    className="shrink-0 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-800"
                                 >
                                     {isIndexing
                                         ? 'Indexing...'
@@ -1018,17 +1574,17 @@ function App() {
                             </div>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto bg-zinc-50/60 px-6 py-6">
+                        <div className="flex-1 overflow-y-auto bg-zinc-50/60 px-6 py-6 dark:bg-zinc-950">
                             <div className="mx-auto flex max-w-3xl flex-col gap-4">
                                 {messages.length === 0 &&
                                     (isLoadingChats ? (
-                                        <p className="text-center text-zinc-500">
+                                        <p className="text-center text-zinc-500 dark:text-zinc-400">
                                             Loading saved chats...
                                         </p>
                                     ) : !isSelectedRepoIndexed ? (
-                                        <div className="mx-auto max-w-md rounded-2xl border border-zinc-200 bg-white p-5 text-center shadow-sm">
+                                        <div className="mx-auto max-w-md rounded-2xl border border-zinc-200 bg-white p-5 text-center shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                                             <p className="font-medium">Index this repo first</p>
-                                            <p className="mt-1 text-sm text-zinc-500">
+                                            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                                                 DevPilot reads the code once, then answers
                                                 questions with sources.
                                             </p>
@@ -1036,24 +1592,39 @@ function App() {
                                                 type="button"
                                                 onClick={handleIndexSelected}
                                                 disabled={isIndexing}
-                                                className="mt-4 rounded-full bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-700 disabled:opacity-60"
+                                                className="mt-4 rounded-full bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-700 disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
                                             >
                                                 {isIndexing ? 'Indexing...' : 'Index repo'}
                                             </button>
                                         </div>
                                     ) : (
-                                        <p className="text-center text-zinc-500">
-                                            Ask a question about this repo.
-                                        </p>
+                                        <div className="mx-auto w-full max-w-xl text-center">
+                                            <p className="text-zinc-500 dark:text-zinc-400">
+                                                Ask a question about this repo.
+                                            </p>
+                                            <div className="mt-4 flex flex-wrap justify-center gap-2">
+                                                {SUGGESTED_QUESTIONS.map((suggestion) => (
+                                                    <button
+                                                        key={suggestion}
+                                                        type="button"
+                                                        disabled={isChatting || isIndexing}
+                                                        onClick={() => handleAsk(null, suggestion)}
+                                                        className="rounded-full border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-700 shadow-sm transition hover:border-blue-400 hover:text-blue-700 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-blue-500 dark:hover:text-blue-300"
+                                                    >
+                                                        {suggestion}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
                                     ))}
 
                                 {messages.map((message, index) => (
                                     <div
                                         key={index}
-                                        className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+                                        className={`group relative max-w-[85%] rounded-2xl px-4 py-3 ${
                                             message.role === 'user'
-                                                ? 'self-end bg-zinc-900 text-white shadow-sm'
-                                                : 'self-start border border-zinc-100 bg-white shadow-sm'
+                                                ? 'self-end bg-zinc-900 text-white shadow-sm dark:bg-blue-600'
+                                                : 'self-start border border-zinc-100 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900'
                                         }`}
                                     >
                                         {message.role === 'user' ? (
@@ -1061,27 +1632,78 @@ function App() {
                                                 {message.content}
                                             </p>
                                         ) : (
-                                            <FormattedText text={message.content} />
+                                            <>
+                                                <FormattedText text={message.content} />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => copyAnswer(message, index)}
+                                                    title="Copy answer"
+                                                    className="absolute top-2 right-2 flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-zinc-400 opacity-0 transition group-hover:opacity-100 hover:bg-zinc-100 hover:text-zinc-700 focus:opacity-100 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                                                >
+                                                    {copiedIndex === index ? (
+                                                        <>
+                                                            <CheckIcon className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
+                                                            Copied
+                                                        </>
+                                                    ) : (
+                                                        <CopyIcon className="h-3.5 w-3.5" />
+                                                    )}
+                                                </button>
+                                            </>
                                         )}
 
                                         {message.sources?.length > 0 && (
-                                            <details className="group mt-3 border-t border-zinc-200 pt-3">
-                                                <summary className="cursor-pointer list-none text-xs font-semibold tracking-wide text-zinc-500 uppercase select-none hover:text-zinc-800">
+                                            <details className="group/sources mt-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                                                <summary className="cursor-pointer list-none text-xs font-semibold tracking-wide text-zinc-500 uppercase select-none hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100">
                                                     Sources ({message.sources.length}){' '}
-                                                    <span className="inline-block transition-transform group-open:rotate-90">
+                                                    <span className="inline-block transition-transform group-open/sources:rotate-90">
                                                         ▸
                                                     </span>
                                                 </summary>
                                                 <ol className="mt-2 flex flex-col gap-1">
-                                                    {message.sources.map((source, sourceIndex) => (
-                                                        <li
-                                                            key={sourceIndex}
-                                                            className="text-xs break-all text-zinc-600"
-                                                        >
-                                                            [Source {sourceIndex + 1}] {source.filePath} ·
-                                                            chunk {source.chunkIndex}
-                                                        </li>
-                                                    ))}
+                                                    {message.sources.map((source, sourceIndex) => {
+                                                        const repoBase = (selectedRepo?.githubUrl || '')
+                                                            .replace(/\/$/, '')
+                                                            .replace(/\.git$/i, '')
+                                                        const fileUrl = repoBase
+                                                            ? `${repoBase}/blob/HEAD/${source.filePath
+                                                                  .split('/')
+                                                                  .map(encodeURIComponent)
+                                                                  .join('/')}`
+                                                            : null
+                                                        const row = (
+                                                            <>
+                                                                <span className="min-w-0 flex-1 truncate font-mono">
+                                                                    {source.filePath}
+                                                                </span>
+                                                                <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                                                                    chunk {source.chunkIndex}
+                                                                </span>
+                                                                {fileUrl && (
+                                                                    <ExternalIcon className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                                                                )}
+                                                            </>
+                                                        )
+                                                        return (
+                                                            <li key={sourceIndex}>
+                                                                {fileUrl ? (
+                                                                    <a
+                                                                        href={fileUrl}
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        title={`Open ${source.filePath} on GitHub`}
+                                                                        className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-zinc-600 transition hover:bg-zinc-50 hover:text-blue-700 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-blue-300"
+                                                                    >
+                                                                        {row}
+                                                                    </a>
+                                                                ) : (
+                                                                    <span className="flex items-center gap-2 px-2 py-1.5 text-xs text-zinc-600 dark:text-zinc-300">
+                                                                        {row}
+                                                                    </span>
+                                                                )}
+                                                            </li>
+                                                        )
+                                                    })}
                                                 </ol>
                                             </details>
                                         )}
@@ -1089,22 +1711,42 @@ function App() {
                                 ))}
 
                                 {isChatting && (
-                                    <div className="flex items-center gap-1.5 self-start rounded-2xl border border-zinc-100 bg-white px-4 py-3.5 shadow-sm">
-                                        <span className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:0ms]" />
-                                        <span className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:150ms]" />
-                                        <span className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:300ms]" />
+                                    <div className="self-start rounded-2xl border border-zinc-100 bg-white px-4 py-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+                                        <ol className="flex flex-col gap-1.5">
+                                            {THINKING_STEPS.map((step, stepIndex) => (
+                                                <li
+                                                    key={step}
+                                                    className={`flex items-center gap-2 text-sm ${
+                                                        stepIndex < thinkingStep
+                                                            ? 'text-zinc-400 dark:text-zinc-500'
+                                                            : stepIndex === thinkingStep
+                                                              ? 'font-medium text-zinc-800 dark:text-zinc-100'
+                                                              : 'text-zinc-300 dark:text-zinc-600'
+                                                    }`}
+                                                >
+                                                    {stepIndex < thinkingStep ? (
+                                                        <CheckIcon className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
+                                                    ) : stepIndex === thinkingStep ? (
+                                                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-zinc-300 border-t-blue-600 dark:border-zinc-700 dark:border-t-blue-400" />
+                                                    ) : (
+                                                        <span className="h-3.5 w-3.5 rounded-full border-2 border-zinc-200 dark:border-zinc-700" />
+                                                    )}
+                                                    {step}
+                                                </li>
+                                            ))}
+                                        </ol>
                                     </div>
                                 )}
 
                                 {isIndexing && (
-                                    <div className="flex items-center gap-2 self-start rounded-2xl border border-zinc-100 bg-white px-4 py-3 text-sm text-zinc-500 shadow-sm">
-                                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900" />
-                                        Indexing this repo...
+                                    <div className="flex items-center gap-2 self-start rounded-2xl border border-zinc-100 bg-white px-4 py-3 text-sm text-zinc-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+                                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-300 border-t-blue-600 dark:border-zinc-700 dark:border-t-blue-400" />
+                                        Indexing this repo… {reindexStep}
                                     </div>
                                 )}
 
                                 {chatError && (
-                                    <p className="text-center text-sm text-red-600">
+                                    <p className="text-center text-sm text-red-600 dark:text-red-400">
                                         {chatError}
                                     </p>
                                 )}
@@ -1115,43 +1757,159 @@ function App() {
 
                         <form
                             onSubmit={handleAsk}
-                            className="border-t border-zinc-200 bg-white p-4"
+                            className="border-t border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
                         >
-                            <div className="mx-auto flex max-w-3xl gap-2">
-                                <input
-                                    type="text"
-                                    value={question}
-                                    onChange={(event) => setQuestion(event.target.value)}
-                                    maxLength={1000}
-                                    placeholder={
-                                        isSelectedRepoIndexed
-                                            ? 'Ask about this repo...'
-                                            : 'Index this repo first...'
-                                    }
-                                    disabled={
-                                        isChatting ||
-                                        isIndexing ||
-                                        isLoadingChats ||
-                                        !isSelectedRepoIndexed
-                                    }
-                                    className="flex-1 rounded-full border border-zinc-200 bg-zinc-50 px-5 py-3 shadow-inner outline-none transition focus:border-zinc-400 focus:bg-white disabled:opacity-60"
-                                />
-                                <button
-                                    type="submit"
-                                    disabled={
-                                        isChatting ||
-                                        isIndexing ||
-                                        isLoadingChats ||
-                                        !isSelectedRepoIndexed
-                                    }
-                                    className="rounded-full bg-zinc-900 px-6 py-3 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-60"
-                                >
-                                    {isChatting ? 'Thinking...' : 'Send'}
-                                </button>
+                            <div className="mx-auto max-w-3xl">
+                                <div className="flex items-end gap-2">
+                                    <div className="relative flex-1">
+                                        <textarea
+                                            ref={composerRef}
+                                            rows={1}
+                                            value={question}
+                                            onChange={(event) => setQuestion(event.target.value)}
+                                            onKeyDown={(event) => {
+                                                if (event.key === 'Enter' && !event.shiftKey) {
+                                                    event.preventDefault()
+                                                    handleAsk(event)
+                                                }
+                                            }}
+                                            maxLength={1000}
+                                            placeholder={
+                                                isSelectedRepoIndexed
+                                                    ? 'Ask about this repo...'
+                                                    : 'Index this repo first...'
+                                            }
+                                            disabled={
+                                                isChatting ||
+                                                isIndexing ||
+                                                isLoadingChats ||
+                                                !isSelectedRepoIndexed
+                                            }
+                                            className="max-h-40 w-full resize-none rounded-3xl border border-zinc-200 bg-zinc-50 px-5 py-3 pr-16 shadow-inner outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:focus:bg-zinc-900"
+                                        />
+                                        <span
+                                            className={`pointer-events-none absolute right-4 bottom-3 text-xs ${
+                                                question.length >= 1000
+                                                    ? 'font-medium text-red-600 dark:text-red-400'
+                                                    : question.length >= 900
+                                                      ? 'text-orange-500'
+                                                      : 'text-zinc-400 dark:text-zinc-500'
+                                            }`}
+                                        >
+                                            {question.length}/1000
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        disabled={
+                                            isChatting ||
+                                            isIndexing ||
+                                            isLoadingChats ||
+                                            !isSelectedRepoIndexed ||
+                                            !question.trim()
+                                        }
+                                        className="flex shrink-0 items-center gap-2 rounded-full bg-zinc-900 px-6 py-3 font-medium text-white shadow-sm transition hover:bg-zinc-700 active:scale-[0.98] disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
+                                    >
+                                        {isChatting ? (
+                                            'Thinking...'
+                                        ) : (
+                                            <>
+                                                Send
+                                                <SendIcon className="h-4 w-4" />
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
+                                <p className="mt-2 hidden text-center text-xs text-zinc-400 sm:block dark:text-zinc-500">
+                                    Enter to send · Shift+Enter for a new line
+                                </p>
                             </div>
                         </form>
                     </main>
                 )}
+            </div>
+
+            {/* Ctrl/⌘K command palette */}
+            {paletteOpen && (
+                <div
+                    className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh]"
+                    onClick={() => setPaletteOpen(false)}
+                >
+                    <div
+                        className="palette-in w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-700"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="relative border-b border-zinc-200 dark:border-zinc-800">
+                            <SearchIcon className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                            <input
+                                ref={paletteInputRef}
+                                type="text"
+                                value={paletteQuery}
+                                onChange={(event) => {
+                                    setPaletteQuery(event.target.value)
+                                    setPaletteIndex(0)
+                                }}
+                                onKeyDown={handlePaletteKeyDown}
+                                placeholder="Search repos, chats, actions…"
+                                className="w-full bg-transparent py-3.5 pr-4 pl-11 text-sm outline-none placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+                            />
+                        </div>
+                        <div className="max-h-80 overflow-y-auto p-2">
+                            {paletteItems.length === 0 ? (
+                                <p className="px-3 py-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                                    No matches for “{paletteQuery.trim()}”.
+                                </p>
+                            ) : (
+                                paletteItems.map((item, itemIndex) => (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onMouseEnter={() => setPaletteIndex(itemIndex)}
+                                        onClick={() => runPaletteItem(item)}
+                                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
+                                            itemIndex === paletteIndex
+                                                ? 'bg-blue-50 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
+                                                : 'text-zinc-700 dark:text-zinc-300'
+                                        }`}
+                                    >
+                                        <span className="min-w-0 truncate font-medium">
+                                            {item.label}
+                                        </span>
+                                        <span className="shrink-0 text-xs text-zinc-400 dark:text-zinc-500">
+                                            {item.hint}
+                                        </span>
+                                    </button>
+                                ))
+                            )}
+                        </div>
+                        <div className="flex gap-4 border-t border-zinc-200 px-4 py-2 text-xs text-zinc-400 dark:border-zinc-800 dark:text-zinc-500">
+                            <span>↑↓ Navigate</span>
+                            <span>Enter Open</span>
+                            <span>Esc Close</span>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Toasts */}
+            <div className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+                {toasts.map((toast) => (
+                    <div
+                        key={toast.id}
+                        className={`toast-in pointer-events-auto flex items-start gap-2.5 rounded-xl px-4 py-3 text-sm shadow-lg ring-1 ${
+                            toast.type === 'error'
+                                ? 'bg-red-50 text-red-800 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900'
+                                : 'bg-zinc-900 text-white ring-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:ring-zinc-100'
+                        }`}
+                    >
+                        {toast.type === 'error' ? (
+                            <CloseIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                        ) : (
+                            <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-green-400 dark:text-green-600" />
+                        )}
+                        <span className="min-w-0">{toast.message}</span>
+                    </div>
+                ))}
             </div>
         </div>
     )

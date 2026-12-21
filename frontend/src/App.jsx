@@ -281,7 +281,11 @@ function App() {
         if (saved === 'dark' || saved === 'light') return saved
         return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
     })
-    const [sidebarOpen, setSidebarOpen] = useState(false)
+    const [sidebarOpen, setSidebarOpen] = useState(() => {
+        if (window.innerWidth <= 860) return false
+        const saved = localStorage.getItem('devpilot.sidebarOpen')
+        return saved === null ? true : saved === 'true'
+    })
     const [search, setSearch] = useState('')
     const [addOpen, setAddOpen] = useState(false)
     const [settingsOpen, setSettingsOpen] = useState(false)
@@ -313,6 +317,21 @@ function App() {
         setToasts((prev) => [...prev.slice(-2), { id, text, isError }])
         setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3400)
     }, [])
+
+    /* Desktop: collapsible sidebar, preference persisted. Mobile: overlay drawer, transient. */
+    function toggleSidebar() {
+        setSidebarOpen((prev) => {
+            const next = !prev
+            if (window.innerWidth > 860) {
+                localStorage.setItem('devpilot.sidebarOpen', String(next))
+            }
+            return next
+        })
+    }
+
+    function closeSidebarOnMobile() {
+        if (window.innerWidth <= 860) setSidebarOpen(false)
+    }
 
     useLayoutEffect(() => {
         document.documentElement.dataset.theme = theme
@@ -401,7 +420,7 @@ function App() {
         setSelectedRepoId(repo.id)
         localStorage.setItem('devpilot.selectedRepoId', String(repo.id))
         setView('chat')
-        setSidebarOpen(false)
+        closeSidebarOnMobile()
         setMessages([])
         setChats([])
         setSelectedChatId(null)
@@ -432,7 +451,7 @@ function App() {
 
     async function selectChat(chat) {
         if (!selectedRepoId || isChatting) return
-        setSidebarOpen(false)
+        closeSidebarOnMobile()
         try {
             await openChat(selectedRepoId, chat)
         } catch {
@@ -451,7 +470,7 @@ function App() {
         setMessages([])
         setQuestion('')
         setChatError('')
-        setSidebarOpen(false)
+        closeSidebarOnMobile()
         requestAnimationFrame(() => composerRef.current?.focus())
     }
 
@@ -462,7 +481,7 @@ function App() {
         setMessages([])
         setChats([])
         setSelectedChatId(null)
-        setSidebarOpen(false)
+        closeSidebarOnMobile()
         localStorage.removeItem('devpilot.selectedRepoId')
         localStorage.removeItem('devpilot.selectedChatId')
     }
@@ -620,6 +639,9 @@ function App() {
             } else if (mod && event.shiftKey && event.key.toLowerCase() === 'o') {
                 event.preventDefault()
                 startNewChat()
+            } else if (mod && !event.shiftKey && event.key.toLowerCase() === 'b') {
+                event.preventDefault()
+                toggleSidebar()
             } else if (mod && event.shiftKey && event.key.toLowerCase() === 'l') {
                 event.preventDefault()
                 toggleTheme()
@@ -629,7 +651,7 @@ function App() {
                 if (!feedbackBusy) setFeedbackOpen(false)
                 setSettingsOpen(false)
                 setDrawer(null)
-                setSidebarOpen(false)
+                closeSidebarOnMobile()
             }
         }
         window.addEventListener('keydown', onKey)
@@ -671,7 +693,7 @@ function App() {
 
     function renderSidebar() {
         return (
-            <aside className={`sidebar${sidebarOpen ? ' open' : ''}`}>
+            <aside className={`sidebar${sidebarOpen ? ' open' : ' closed'}`} aria-hidden={!sidebarOpen}>
                 <button type="button" className="brand" onClick={goHome} style={{ textAlign: 'left' }}>
                     <span className="brand-mark">{'</>'}</span>
                     <span>
@@ -791,11 +813,11 @@ function App() {
                             </div>
                             <div className="footer-links">
                                 <button type="button" className="about-link"
-                                    onClick={() => { setView('about'); setSidebarOpen(false) }}>
+                                    onClick={() => { setView('about'); closeSidebarOnMobile() }}>
                                     About DevPilot
                                 </button>
                                 <button type="button" className="about-link"
-                                    onClick={() => { setFeedbackOpen(true); setSidebarOpen(false) }}>
+                                    onClick={() => { setFeedbackOpen(true); closeSidebarOnMobile() }}>
                                     Report a bug / Feedback
                                 </button>
                             </div>
@@ -809,11 +831,11 @@ function App() {
                             )}
                             <div className="footer-links">
                                 <button type="button" className="about-link"
-                                    onClick={() => { setView('about'); setSidebarOpen(false) }}>
+                                    onClick={() => { setView('about'); closeSidebarOnMobile() }}>
                                     About DevPilot
                                 </button>
                                 <button type="button" className="about-link"
-                                    onClick={() => { setFeedbackOpen(true); setSidebarOpen(false) }}>
+                                    onClick={() => { setFeedbackOpen(true); closeSidebarOnMobile() }}>
                                     Report a bug / Feedback
                                 </button>
                             </div>
@@ -855,10 +877,20 @@ function App() {
         }
         return (
             <header className="topbar">
-                <button type="button" className="icon-btn hamburger" title="Menu"
-                    onClick={() => setSidebarOpen(true)}>
+                <button type="button" className="icon-btn hamburger"
+                    title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                    aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                    aria-expanded={sidebarOpen}
+                    onClick={toggleSidebar}>
                     <MenuIcon size={20} />
                 </button>
+                {!sidebarOpen && (
+                    <button type="button" className="topbar-brand" onClick={goHome}
+                        title="DevPilot home">
+                        <span className="topbar-brand-mark">{'</>'}</span>
+                        <span className="topbar-brand-name">DevPilot</span>
+                    </button>
+                )}
                 <div className="crumb">
                     {parts && view === 'chat' ? (
                         <>
@@ -1271,7 +1303,7 @@ function App() {
 
     return (
         <div className="shell">
-            {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
+            {sidebarOpen && <div className="scrim" onClick={() => closeSidebarOnMobile()} />}
             {renderSidebar()}
             <div className="main">
                 {renderTopbar()}
@@ -1535,6 +1567,7 @@ function SettingsModal({ user, repoCount, onClose, onLogout, toast }) {
                         <div className="shortcut-row"><span>Command palette</span><kbd>{MOD} K</kbd></div>
                         <div className="shortcut-row"><span>New chat</span><kbd>{MOD} Shift O</kbd></div>
                         <div className="shortcut-row"><span>Toggle dark mode</span><kbd>{MOD} Shift L</kbd></div>
+                        <div className="shortcut-row"><span>Toggle sidebar</span><kbd>{MOD} B</kbd></div>
                         <div className="shortcut-row"><span>Close</span><kbd>Esc</kbd></div>
                     </div>
                 </div>

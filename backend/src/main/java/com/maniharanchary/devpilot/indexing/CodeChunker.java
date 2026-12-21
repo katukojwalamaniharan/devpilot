@@ -14,6 +14,12 @@ public class CodeChunker {
     public List<CodeChunk> chunk(String filePath, String content) {
         List<CodeChunk> chunks = new ArrayList<>();
 
+        // Prefix count of newlines so each chunk's line range is O(1).
+        int[] newlinesBefore = new int[content.length() + 1];
+        for (int i = 0; i < content.length(); i++) {
+            newlinesBefore[i + 1] = newlinesBefore[i] + (content.charAt(i) == '\n' ? 1 : 0);
+        }
+
         int start = 0;
         int chunkIndex = 0;
 
@@ -31,7 +37,9 @@ public class CodeChunker {
             String chunkText = content.substring(start, end).trim();
 
             if (!chunkText.isBlank()) {
-                chunks.add(new CodeChunk(filePath, chunkIndex, chunkText));
+                int startLine = newlinesBefore[start] + 1;
+                int endLine = newlinesBefore[Math.max(start, end - 1)] + 1;
+                chunks.add(new CodeChunk(filePath, chunkIndex, chunkText, startLine, endLine));
                 chunkIndex++;
             }
 
@@ -45,6 +53,7 @@ public class CodeChunker {
         return chunks;
     }
 
-    public record CodeChunk(String filePath, int chunkIndex, String content) {
+    public record CodeChunk(String filePath, int chunkIndex, String content,
+                            int startLine, int endLine) {
     }
 }

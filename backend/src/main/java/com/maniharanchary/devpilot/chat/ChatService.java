@@ -93,15 +93,29 @@ public class ChatService {
         float[] embedding = geminiByokService.embedOne(apiKey, question);
         return jdbcTemplate.query(
                 "SELECT content, metadata->>'filePath' AS file_path, "
-                        + "(metadata->>'chunkIndex')::int AS chunk_index "
+                        + "(metadata->>'chunkIndex')::int AS chunk_index, "
+                        + "(metadata->>'startLine')::int AS start_line, "
+                        + "(metadata->>'endLine')::int AS end_line, "
+                        + "1 - (embedding <=> ?::vector) AS score "
                         + "FROM vector_store WHERE metadata->>'repoId' = ? "
                         + "ORDER BY embedding <=> ?::vector LIMIT ?",
-                (rs, rowNum) -> new Document(
-                        rs.getString("content"),
-                        Map.of(
-                                "repoId", repoId,
-                                "filePath", rs.getString("file_path"),
-                                "chunkIndex", rs.getInt("chunk_index"))),
+                (rs, rowNum) -> {
+                    Map<String, Object> metadata = new java.util.HashMap<>();
+                    metadata.put("repoId", repoId);
+                    metadata.put("filePath", rs.getString("file_path"));
+                    metadata.put("chunkIndex", rs.getInt("chunk_index"));
+                    metadata.put("score", rs.getDouble("score"));
+                    int startLine = rs.getInt("start_line");
+                    if (!rs.wasNull()) {
+                        metadata.put("startLine", startLine);
+                    }
+                    int endLine = rs.getInt("end_line");
+                    if (!rs.wasNull()) {
+                        metadata.put("endLine", endLine);
+                    }
+                    return new Document(rs.getString("content"), metadata);
+                },
+                IndexingService.toVectorLiteral(embedding),
                 String.valueOf(repoId),
                 IndexingService.toVectorLiteral(embedding),
                 TOP_K);
@@ -155,7 +169,18 @@ public class ChatService {
                     ? number.intValue()
                     : null;
 
-            sources.add(new ChatResponse.Source(filePath, chunkIndex));
+            Double score = chunk.getScore();
+            if (score == null && metadata.get("score") instanceof Number number) {
+                score = number.doubleValue();
+            }
+            Integer startLine = metadata.get("startLine") instanceof Number number
+                    ? number.intValue()
+                    : null;
+            Integer endLine = metadata.get("endLine") instanceof Number number
+                    ? number.intValue()
+                    : null;
+
+            sources.add(new ChatResponse.Source(filePath, chunkIndex, score, startLine, endLine));
         }
 
         return sources;

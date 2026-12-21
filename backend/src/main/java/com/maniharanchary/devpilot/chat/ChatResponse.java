@@ -8,7 +8,13 @@ public record ChatResponse(
 ) {
     public record Source(
             String filePath,
-            Integer chunkIndex
+            Integer chunkIndex,
+            Double score,
+            Integer startLine,
+            Integer endLine
     ) {
+        public Source(String filePath, Integer chunkIndex) {
+            this(filePath, chunkIndex, null, null, null);
+        }
     }
 }

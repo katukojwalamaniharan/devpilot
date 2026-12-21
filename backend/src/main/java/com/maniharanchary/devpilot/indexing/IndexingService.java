@@ -70,7 +70,9 @@ public class IndexingService {
                         Map.of(
                                 "repoId", repoId,
                                 "filePath", chunk.filePath(),
-                                "chunkIndex", chunk.chunkIndex()
+                                "chunkIndex", chunk.chunkIndex(),
+                                "startLine", chunk.startLine(),
+                                "endLine", chunk.endLine()
                         )
                 );
 
@@ -131,7 +133,9 @@ public class IndexingService {
                 String metadata = "{\"repoId\": " + repoId
                         + ", \"filePath\": \"" + escapeJson(
                         String.valueOf(document.getMetadata().get("filePath"))) + "\""
-                        + ", \"chunkIndex\": " + document.getMetadata().get("chunkIndex") + "}";
+                        + ", \"chunkIndex\": " + document.getMetadata().get("chunkIndex")
+                        + ", \"startLine\": " + document.getMetadata().get("startLine")
+                        + ", \"endLine\": " + document.getMetadata().get("endLine") + "}";
                 jdbcTemplate.update(
                         "INSERT INTO vector_store (id, content, metadata, embedding) "
                                 + "VALUES (?::uuid, ?, ?::json, ?::vector)",

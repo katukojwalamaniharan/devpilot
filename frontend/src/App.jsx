@@ -1637,11 +1637,11 @@ function FeedbackModal({ context, onClose, onBusyChange, toast }) {
                     feedback_type: type,
                     repo: context.repo,
                     view: context.view,
-                    github_login: context.login,
+                    github_user: context.login,
                     page_url: window.location.href,
                     theme: context.theme,
                     timestamp,
-                    user_agent: navigator.userAgent,
+                    browser: navigator.userAgent,
                     botcheck: false,
                 }),
             })

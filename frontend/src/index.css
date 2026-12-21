@@ -314,3 +314,21 @@ kbd{font-family:'IBM Plex Mono',monospace;font-size:10.5px;border:1px solid var(
   .msg{gap:9px}
   .about-wrap{padding:20px 16px}
 }
+
+/* Feedback (Web3Forms) */
+.footer-links{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:6px}
+.footer-links .about-link{margin-top:0}
+.field-group{margin-bottom:14px}
+.field-group:last-child{margin-bottom:0}
+select{font:inherit;color:inherit}
+.field-select{padding-right:13px;background:var(--panel);appearance:auto}
+.feedback-textarea{padding-right:13px;resize:vertical;min-height:110px;line-height:1.55;font-family:inherit}
+.feedback-textarea::placeholder{color:var(--ink-3)}
+.feedback-foot-row{display:flex;align-items:flex-start;gap:10px}
+.feedback-foot-row .field-msg{flex:1}
+.feedback-foot-row .char-count{margin-top:8px}
+.honeypot{display:none}
+.feedback-success{text-align:center;padding:18px 6px 8px}
+.feedback-check{width:56px;height:56px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;margin:0 auto 16px}
+.feedback-success h3{font-size:17.5px;font-weight:700;margin-bottom:6px}
+.feedback-success p{font-size:14px;color:var(--ink-2);max-width:400px;margin:0 auto;line-height:1.6}

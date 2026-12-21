@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080'
+/* Web3Forms access key is public by design: it only routes form submissions
+   to the site owner's email and cannot read anything. Spam protection is the
+   honeypot field below plus Web3Forms' own filtering. */
+const WEB3FORMS_ACCESS_KEY = 'bba97f37-3fa3-4589-90fb-3932e3155751'
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '')
 const MOD = IS_MAC ? '⌘' : 'Ctrl'
 
@@ -281,6 +285,8 @@ function App() {
     const [search, setSearch] = useState('')
     const [addOpen, setAddOpen] = useState(false)
     const [settingsOpen, setSettingsOpen] = useState(false)
+    const [feedbackOpen, setFeedbackOpen] = useState(false)
+    const [feedbackBusy, setFeedbackBusy] = useState(false)
     const [paletteOpen, setPaletteOpen] = useState(false)
     const [drawer, setDrawer] = useState(null) // { source, repo }
     const [toasts, setToasts] = useState([])
@@ -620,6 +626,7 @@ function App() {
             } else if (event.key === 'Escape') {
                 setPaletteOpen(false)
                 if (!isIndexing) setAddOpen(false)
+                if (!feedbackBusy) setFeedbackOpen(false)
                 setSettingsOpen(false)
                 setDrawer(null)
                 setSidebarOpen(false)
@@ -782,17 +789,35 @@ function App() {
                                     <LogoutIcon size={17} />
                                 </button>
                             </div>
-                            <button type="button" className="about-link"
-                                onClick={() => { setView('about'); setSidebarOpen(false) }}>
-                                About DevPilot
-                            </button>
+                            <div className="footer-links">
+                                <button type="button" className="about-link"
+                                    onClick={() => { setView('about'); setSidebarOpen(false) }}>
+                                    About DevPilot
+                                </button>
+                                <button type="button" className="about-link"
+                                    onClick={() => { setFeedbackOpen(true); setSidebarOpen(false) }}>
+                                    Report a bug / Feedback
+                                </button>
+                            </div>
                         </>
                     ) : (
-                        !isCheckingAuth && (
-                            <a className="login-btn" href={`${API_BASE}/oauth2/authorization/github`}>
-                                <GithubIcon size={17} /> Login with GitHub
-                            </a>
-                        )
+                        <>
+                            {!isCheckingAuth && (
+                                <a className="login-btn" href={`${API_BASE}/oauth2/authorization/github`}>
+                                    <GithubIcon size={17} /> Login with GitHub
+                                </a>
+                            )}
+                            <div className="footer-links">
+                                <button type="button" className="about-link"
+                                    onClick={() => { setView('about'); setSidebarOpen(false) }}>
+                                    About DevPilot
+                                </button>
+                                <button type="button" className="about-link"
+                                    onClick={() => { setFeedbackOpen(true); setSidebarOpen(false) }}>
+                                    Report a bug / Feedback
+                                </button>
+                            </div>
+                        </>
                     )}
                 </div>
             </aside>
@@ -1147,6 +1172,17 @@ function App() {
                             Java, Spring Boot, Spring AI, PostgreSQL with pgvector, Google Gemini,
                             React, Vite, and Tailwind CSS.
                         </p>
+                        <h2>Found a bug?</h2>
+                        <p>
+                            Tell us what went wrong or what you would like to see — it goes
+                            straight to the developer.
+                        </p>
+                        <div style={{ marginTop: 14 }}>
+                            <button type="button" className="btn-primary"
+                                onClick={() => setFeedbackOpen(true)}>
+                                <MessageIcon size={15} /> Report a bug / Feedback
+                            </button>
+                        </div>
                         <h2>Current limitation</h2>
                         <p>
                             Public repositories only for now. Indexing uses your GitHub sign-in token,
@@ -1209,6 +1245,11 @@ function App() {
             id: 'about', label: 'About DevPilot', hint: 'action', icon: <BookIcon size={14} />,
             run: () => setView('about'),
         },
+        {
+            id: 'feedback', label: 'Report a bug / Feedback', hint: 'action',
+            icon: <MessageIcon size={14} />,
+            run: () => setFeedbackOpen(true),
+        },
         ...repos.map((repo) => {
             const { owner, name } = repoParts(repo.githubUrl)
             return {
@@ -1255,6 +1296,21 @@ function App() {
                     repoCount={repos.length}
                     onClose={() => setSettingsOpen(false)}
                     onLogout={handleLogout}
+                    toast={toast}
+                />
+            )}
+            {feedbackOpen && (
+                <FeedbackModal
+                    context={{
+                        repo: selectedRepo
+                            ? (() => { const parts = repoParts(selectedRepo.githubUrl); return `${parts.owner}/${parts.name}` })()
+                            : 'none',
+                        view,
+                        login: user ? user.login : 'not logged in',
+                        theme,
+                    }}
+                    onClose={() => { if (!feedbackBusy) setFeedbackOpen(false) }}
+                    onBusyChange={setFeedbackBusy}
                     toast={toast}
                 />
             )}
@@ -1489,6 +1545,177 @@ function SettingsModal({ user, repoCount, onClose, onLogout, toast }) {
                     <button type="button" className="btn" onClick={onLogout}>Logout</button>
                     <button type="button" className="btn-primary" onClick={save}>Save</button>
                 </div>
+            </div>
+        </div>
+    )
+}
+
+function FeedbackModal({ context, onClose, onBusyChange, toast }) {
+    const [type, setType] = useState('Bug report')
+    const [email, setEmail] = useState('')
+    const [message, setMessage] = useState('')
+    const [phase, setPhase] = useState('idle') // idle | sending | success | error
+    const [errors, setErrors] = useState({})
+    const [submitError, setSubmitError] = useState('')
+    const firstFieldRef = useRef(null)
+
+    useEffect(() => { firstFieldRef.current?.focus() }, [])
+
+    const busy = phase === 'sending'
+
+    function validate() {
+        const next = {}
+        if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+            next.email = 'That email does not look right — check it or leave it empty.'
+        }
+        if (message.trim().length < 10) {
+            next.message = 'Please write a little more (at least 10 characters) so we can understand the issue.'
+        }
+        setErrors(next)
+        return Object.keys(next).length === 0
+    }
+
+    async function submit() {
+        if (busy || !validate()) return
+        setPhase('sending')
+        onBusyChange(true)
+        setSubmitError('')
+        const reporterEmail = email.trim()
+        const timestamp = new Date().toISOString()
+        const contextText = [
+            `Repo: ${context.repo}`,
+            `View: ${context.view}`,
+            `GitHub login: ${context.login}`,
+            `Page: ${window.location.href}`,
+            `Theme: ${context.theme}`,
+            `Time: ${timestamp}`,
+            `Browser: ${navigator.userAgent}`,
+        ].join('\n')
+        try {
+            const response = await fetch('https://api.web3forms.com/submit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({
+                    access_key: WEB3FORMS_ACCESS_KEY,
+                    subject: `[DevPilot] ${type}`,
+                    from_name: 'DevPilot Feedback',
+                    ...(reporterEmail ? { email: reporterEmail, replyto: reporterEmail } : {}),
+                    message: `${message.trim()}\n\n--- Context ---\n${contextText}`,
+                    feedback_type: type,
+                    repo: context.repo,
+                    view: context.view,
+                    github_login: context.login,
+                    page_url: window.location.href,
+                    theme: context.theme,
+                    timestamp,
+                    user_agent: navigator.userAgent,
+                    botcheck: false,
+                }),
+            })
+            const data = await response.json().catch(() => ({}))
+            if (!response.ok || data.success !== true) {
+                throw new Error(data.message || 'Sending failed. Please try again.')
+            }
+            setPhase('success')
+            toast('Feedback sent — thank you!')
+        } catch (err) {
+            setPhase('error')
+            setSubmitError(err.message || 'Sending failed. Check your connection and try again.')
+        } finally {
+            onBusyChange(false)
+        }
+    }
+
+    return (
+        <div className="overlay" onClick={() => { if (!busy) onClose() }}>
+            <div className="modal" role="dialog" aria-modal="true" aria-label="Report a bug / Feedback"
+                onClick={(event) => event.stopPropagation()}>
+                <div className="modal-head">
+                    <div>
+                        <h2>Report a bug / Feedback</h2>
+                        <p className="modal-sub">
+                            Found a bug or have an idea? Tell us — it goes straight to the developer.
+                        </p>
+                    </div>
+                    <button type="button" className="icon-btn" title="Close" onClick={onClose}
+                        disabled={busy}>
+                        <XIcon size={17} />
+                    </button>
+                </div>
+                {phase === 'success' ? (
+                    <>
+                        <div className="modal-body">
+                            <div className="feedback-success">
+                                <span className="feedback-check"><CheckIcon size={26} /></span>
+                                <h3>Thanks for telling us!</h3>
+                                <p>
+                                    Your report was sent to the developer. If you shared your
+                                    email, we&apos;ll reply there after reviewing.
+                                </p>
+                            </div>
+                        </div>
+                        <div className="modal-foot">
+                            <button type="button" className="btn-primary" onClick={onClose}>Close</button>
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        <div className="modal-body">
+                            <div className="field-group">
+                                <label className="field-label" htmlFor="feedback-type">Type</label>
+                                <select id="feedback-type" ref={firstFieldRef} className="field-input field-select"
+                                    value={type} disabled={busy}
+                                    onChange={(event) => setType(event.target.value)}>
+                                    <option>Bug report</option>
+                                    <option>Feature request</option>
+                                    <option>Other</option>
+                                </select>
+                            </div>
+                            <div className="field-group">
+                                <label className="field-label" htmlFor="feedback-email">Your email (optional)</label>
+                                <input id="feedback-email" type="email"
+                                    className={`field-input${errors.email ? ' bad' : ''}`}
+                                    value={email} placeholder="you@example.com" disabled={busy}
+                                    onChange={(event) => {
+                                        setEmail(event.target.value)
+                                        setErrors((prev) => ({ ...prev, email: undefined }))
+                                    }} />
+                                {errors.email
+                                    ? <p className="field-msg bad">{errors.email}</p>
+                                    : <p className="field-msg">Optional — only used to reply to you.</p>}
+                            </div>
+                            <div className="field-group">
+                                <label className="field-label" htmlFor="feedback-message">Message</label>
+                                <textarea id="feedback-message" rows={5} maxLength={2000}
+                                    className={`field-input feedback-textarea${errors.message ? ' bad' : ''}`}
+                                    value={message} disabled={busy}
+                                    placeholder="What happened? Steps to reproduce help a lot."
+                                    onChange={(event) => {
+                                        setMessage(event.target.value)
+                                        setErrors((prev) => ({ ...prev, message: undefined }))
+                                    }} />
+                                <div className="feedback-foot-row">
+                                    {errors.message
+                                        ? <p className="field-msg bad">{errors.message}</p>
+                                        : <p className="field-msg">We automatically include the current repo and page.</p>}
+                                    <span className="char-count">{message.length} / 2000</span>
+                                </div>
+                            </div>
+                            {/* Honeypot: humans never see or fill this; bots do. */}
+                            <input type="checkbox" name="botcheck" className="honeypot"
+                                tabIndex={-1} autoComplete="off" aria-hidden="true" />
+                            {phase === 'error' && <p className="field-msg bad">{submitError}</p>}
+                        </div>
+                        <div className="modal-foot">
+                            <button type="button" className="btn" onClick={onClose} disabled={busy}>
+                                Cancel
+                            </button>
+                            <button type="button" className="btn-primary" onClick={submit} disabled={busy}>
+                                {busy ? 'Sending…' : phase === 'error' ? 'Retry' : 'Send feedback'}
+                            </button>
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     )

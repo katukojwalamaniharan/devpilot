@@ -29,10 +29,10 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         CookieCsrfTokenRepository csrfRepository =
                 CookieCsrfTokenRepository.withHttpOnlyFalse();
-        // Frontend and backend are on different domains in production,
-        // so cookies must be allowed cross-site (SameSite=None + Secure).
+        // Production traffic is proxied through the frontend domain
+        // (same-site), so Lax cookies work on mobile browsers too.
         csrfRepository.setCookieCustomizer(cookie -> cookie
-                .sameSite("None")
+                .sameSite("Lax")
                 .secure(true));
 
         http
@@ -41,7 +41,7 @@ public class SecurityConfig {
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/health", "/oauth2/**", "/login/**", "/error")
+                        .requestMatchers("/api/health", "/api/stats/users", "/oauth2/**", "/login/**", "/error")
                         .permitAll()
                         .anyRequest().authenticated())
                 .oauth2Login(oauth2 -> oauth2

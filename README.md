@@ -74,4 +74,4 @@ Open `http://localhost:5173`, log in with GitHub, add a public repo, index it, a
 
 ## Author
 
-Built by [Maniharan Chary](https://github.com/katukojwalamaniharan) — Java full-stack developer.
+Built by [Maniharan Chary](https://github.com/katukojwalamaniharan) 

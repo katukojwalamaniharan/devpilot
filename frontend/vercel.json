@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://devpilot-backend-nlar.onrender.com/api/:path*" },
+    { "source": "/oauth2/:path*", "destination": "https://devpilot-backend-nlar.onrender.com/oauth2/:path*" },
+    { "source": "/login/:path*", "destination": "https://devpilot-backend-nlar.onrender.com/login/:path*" }
+  ]
+}

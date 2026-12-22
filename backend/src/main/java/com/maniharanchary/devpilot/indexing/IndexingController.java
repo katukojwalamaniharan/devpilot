@@ -62,6 +62,13 @@ public class IndexingController {
     public ResponseEntity<Map<String, String>> handleIndexingError(Exception exception) {
         log.error("Indexing failed", exception);
         String message = exception.getMessage();
+        if (message != null && (message.contains("401 UNAUTHENTICATED")
+                || message.contains("ACCESS_TOKEN_TYPE_UNSUPPORTED")
+                || message.contains("API key not valid"))) {
+            message = "The Gemini API key was rejected by Google. "
+                    + "Add your own free key in Settings (steps are there), "
+                    + "or try again later.";
+        }
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Map.of("error",

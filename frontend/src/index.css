@@ -251,6 +251,15 @@ kbd{font-family:'IBM Plex Mono',monospace;font-size:10.5px;border:1px solid var(
 .key-row{display:flex;gap:8px}
 .key-row .field-wrap{flex:1}
 .hint{font-size:12.5px;color:var(--ink-3);margin-top:8px;line-height:1.5}
+.key-guide{margin-top:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2);overflow:hidden}
+.key-guide-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;font-size:13.5px;font-weight:600;color:var(--ink);text-align:left}
+.key-guide-toggle:hover{background:var(--panel-3)}
+.key-guide-chevron{color:var(--ink-3);font-size:13px;flex:none}
+.key-guide-body{padding:2px 14px 14px}
+.key-steps{margin:0;padding-left:20px;font-size:13.5px;line-height:1.55;color:var(--ink-2);display:flex;flex-direction:column;gap:6px}
+.key-steps a{color:var(--azure);font-weight:600}
+.key-steps strong{color:var(--ink)}
+.key-guide-note{margin-top:10px;font-size:12.5px;line-height:1.5;color:var(--ink-3)}
 .shortcuts{margin-top:20px}
 .shortcuts h3{font-size:13px;font-weight:700;margin-bottom:8px}
 .shortcut-row{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--ink-2)}

@@ -49,7 +49,7 @@ function loadJson(key, fallback) {
 function Icon({ size = 16, children }) {
     return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {children}
         </svg>
     )
@@ -95,7 +95,7 @@ function renderInline(text, keyPrefix, onCitation) {
             const n = Number(cite[1])
             return (
                 <button key={key} type="button" className="citation" title={`Open source ${n}`}
-                        onClick={() => onCitation && onCitation(n)}>
+                    onClick={() => onCitation && onCitation(n)}>
                     {n}
                 </button>
             )
@@ -824,7 +824,7 @@ function App() {
                                     <span className="user-sub" style={{ display: 'block' }}>@{user.login}</span>
                                 </span>
                                 <button type="button" className="icon-btn" title="Settings"
-                                        onClick={() => setSettingsOpen(true)}>
+                                    onClick={() => setSettingsOpen(true)}>
                                     <GearIcon size={18} />
                                 </button>
                                 <button type="button" className="icon-btn" title="Logout" onClick={handleLogout}>
@@ -836,11 +836,11 @@ function App() {
                             )}
                             <div className="footer-links">
                                 <button type="button" className="about-link"
-                                        onClick={() => { setView('about'); closeSidebarOnMobile() }}>
+                                    onClick={() => { setView('about'); closeSidebarOnMobile() }}>
                                     About DevPilot
                                 </button>
                                 <button type="button" className="about-link"
-                                        onClick={() => { setFeedbackOpen(true); closeSidebarOnMobile() }}>
+                                    onClick={() => { setFeedbackOpen(true); closeSidebarOnMobile() }}>
                                     Report a bug / Feedback
                                 </button>
                             </div>
@@ -857,11 +857,11 @@ function App() {
                             )}
                             <div className="footer-links">
                                 <button type="button" className="about-link"
-                                        onClick={() => { setView('about'); closeSidebarOnMobile() }}>
+                                    onClick={() => { setView('about'); closeSidebarOnMobile() }}>
                                     About DevPilot
                                 </button>
                                 <button type="button" className="about-link"
-                                        onClick={() => { setFeedbackOpen(true); closeSidebarOnMobile() }}>
+                                    onClick={() => { setFeedbackOpen(true); closeSidebarOnMobile() }}>
                                     Report a bug / Feedback
                                 </button>
                             </div>
@@ -904,15 +904,15 @@ function App() {
         return (
             <header className="topbar">
                 <button type="button" className="icon-btn hamburger"
-                        title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-                        aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-                        aria-expanded={sidebarOpen}
-                        onClick={toggleSidebar}>
+                    title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                    aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                    aria-expanded={sidebarOpen}
+                    onClick={toggleSidebar}>
                     <MenuIcon size={20} />
                 </button>
                 {!sidebarOpen && (
                     <button type="button" className="topbar-brand" onClick={goHome}
-                            title="DevPilot home">
+                        title="DevPilot home">
                         <span className="topbar-brand-mark">{'</>'}</span>
                         <span className="topbar-brand-name">DevPilot</span>
                     </button>
@@ -932,7 +932,7 @@ function App() {
                 <div className="topbar-right">
                     {selectedRepo && view === 'chat' && (
                         <button type="button" className="btn" onClick={handleIndexSelected}
-                                disabled={isIndexing || isChatting}>
+                            disabled={isIndexing || isChatting}>
                             <RefreshIcon size={15} />
                             <span className="btn-label">
                                 {isIndexing ? 'Indexing…' : isSelectedRepoIndexed ? 'Re-index' : 'Index repo'}
@@ -940,7 +940,7 @@ function App() {
                         </button>
                     )}
                     <button type="button" className="icon-btn"
-                            title={theme === 'dark' ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>
+                        title={theme === 'dark' ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>
                         {theme === 'dark' ? <SunIcon size={17} /> : <MoonIcon size={17} />}
                     </button>
                 </div>
@@ -963,12 +963,12 @@ function App() {
                         )}
                         {!isUser && (
                             <button type="button" className="copy-btn"
-                                    onClick={async () => {
-                                        if (await copyText(message.content, 'Answer copied')) {
-                                            setCopiedIdx(index)
-                                            setTimeout(() => setCopiedIdx(null), 1600)
-                                        }
-                                    }}>
+                                onClick={async () => {
+                                    if (await copyText(message.content, 'Answer copied')) {
+                                        setCopiedIdx(index)
+                                        setTimeout(() => setCopiedIdx(null), 1600)
+                                    }
+                                }}>
                                 {copiedIdx === index ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
                                 {copiedIdx === index ? 'Copied' : 'Copy'}
                             </button>
@@ -989,7 +989,7 @@ function App() {
                     {!isUser && sources.length > 0 && (
                         <div className={`sources${sourcesOpen ? ' open' : ''}`}>
                             <button type="button" className="sources-head"
-                                    onClick={() => setOpenSources((prev) => ({ ...prev, [index]: !prev[index] }))}>
+                                onClick={() => setOpenSources((prev) => ({ ...prev, [index]: !prev[index] }))}>
                                 <FileIcon size={15} />
                                 Sources · {sources.length} file{sources.length === 1 ? '' : 's'}
                                 <span className="chev"><ChevronIcon size={16} /></span>
@@ -1005,7 +1005,7 @@ function App() {
                                     : null
                                 return (
                                     <button key={sourceIndex} type="button" className="source-row"
-                                            onClick={() => selectedRepo && setDrawer({ source, repo: selectedRepo })}>
+                                        onClick={() => selectedRepo && setDrawer({ source, repo: selectedRepo })}>
                                         <span className="source-num">{sourceIndex + 1}</span>
                                         <span className="source-meta">
                                             <span className="source-file" style={{ display: 'block' }}>{fileName}</span>
@@ -1059,7 +1059,7 @@ function App() {
                                         Files without an extension, like a plain README, are skipped.
                                     </p>
                                     <button type="button" className="btn-primary" onClick={handleIndexSelected}
-                                            disabled={isIndexing}>
+                                        disabled={isIndexing}>
                                         Re-index anyway
                                     </button>
                                 </div>
@@ -1068,7 +1068,7 @@ function App() {
                                     <h2>Index {name} to start chatting</h2>
                                     <p>DevPilot reads the code once, then answers questions with the source files listed underneath.</p>
                                     <button type="button" className="btn-primary" onClick={handleIndexSelected}
-                                            disabled={isIndexing}>
+                                        disabled={isIndexing}>
                                         Index this repository
                                     </button>
                                 </div>
@@ -1085,7 +1085,7 @@ function App() {
                                     <div className="chips">
                                         {SUGGESTIONS.map((suggestion) => (
                                             <button key={suggestion} type="button" className="chip"
-                                                    data-question={suggestion} onClick={handleSuggestion}>
+                                                data-question={suggestion} onClick={handleSuggestion}>
                                                 {suggestion}
                                             </button>
                                         ))}
@@ -1112,7 +1112,7 @@ function App() {
                                     <div className="thinking">
                                         {thinkLines.map((line, i) => (
                                             <div key={line}
-                                                 className={`think-line${i < thinkStep ? ' done' : i === thinkStep ? ' active' : ''}`}>
+                                                className={`think-line${i < thinkStep ? ' done' : i === thinkStep ? ' active' : ''}`}>
                                                 <span className="think-dot" /> {line}
                                             </div>
                                         ))}
@@ -1155,7 +1155,7 @@ function App() {
                                     {question.length} / 1000
                                 </span>
                                 <button type="submit" className="send-btn" title="Send"
-                                        disabled={!question.trim() || isChatting || isIndexing || !isSelectedRepoIndexed || isZeroFiles}>
+                                    disabled={!question.trim() || isChatting || isIndexing || !isSelectedRepoIndexed || isZeroFiles}>
                                     <ArrowUpIcon size={17} />
                                 </button>
                             </div>
@@ -1189,7 +1189,7 @@ function App() {
                         ) : (
                             <div style={{ marginTop: 24 }}>
                                 <a className="btn-primary" style={{ textDecoration: 'none' }}
-                                   href={`${API_BASE}/oauth2/authorization/github`}>
+                                    href={`${API_BASE}/oauth2/authorization/github`}>
                                     <GithubIcon size={17} /> Login with GitHub
                                 </a>
                                 <p style={{ marginTop: 14, fontSize: 13.5 }}>
@@ -1212,7 +1212,7 @@ function App() {
             <div className="chat-scroll">
                 <div className="about-wrap">
                     <button type="button" className="back-btn"
-                            onClick={() => setView(selectedRepoId ? 'chat' : 'home')}>
+                        onClick={() => setView(selectedRepoId ? 'chat' : 'home')}>
                         ← Back
                     </button>
                     <div className="about-card">
@@ -1240,7 +1240,7 @@ function App() {
                         </p>
                         <div style={{ marginTop: 14 }}>
                             <button type="button" className="btn-primary"
-                                    onClick={() => setFeedbackOpen(true)}>
+                                onClick={() => setFeedbackOpen(true)}>
                                 <MessageIcon size={15} /> Report a bug / Feedback
                             </button>
                         </div>
@@ -1446,7 +1446,7 @@ function AddRepoModal({ repos, indexing, onClose, onAdd }) {
     return (
         <div className="overlay" onClick={onClose}>
             <div className="modal" role="dialog" aria-modal="true" aria-label="Add a repository"
-                 onClick={(event) => event.stopPropagation()}>
+                onClick={(event) => event.stopPropagation()}>
                 <div className="modal-head">
                     <div>
                         <h2>{phase === 'working' && parsed
@@ -1457,7 +1457,7 @@ function AddRepoModal({ repos, indexing, onClose, onAdd }) {
                         </p>
                     </div>
                     <button type="button" className="icon-btn" title="Close" onClick={onClose}
-                            disabled={phase === 'working'}>
+                        disabled={phase === 'working'}>
                         <XIcon size={17} />
                     </button>
                 </div>
@@ -1493,7 +1493,7 @@ function AddRepoModal({ repos, indexing, onClose, onAdd }) {
                             <div className="example-chips">
                                 {EXAMPLES.map((example) => (
                                     <button key={example} type="button" className="example-chip"
-                                            onClick={() => setUrl(`https://github.com/${example}`)}>
+                                        onClick={() => setUrl(`https://github.com/${example}`)}>
                                         {example}
                                     </button>
                                 ))}
@@ -1519,6 +1519,8 @@ function SettingsModal({ user, repoCount, onClose, onLogout, toast }) {
     const [showKey, setShowKey] = useState(false)
     const [hasSavedKey, setHasSavedKey] = useState(
         () => Boolean(localStorage.getItem('devpilot.geminiApiKey')))
+    const [showGuide, setShowGuide] = useState(
+        () => !localStorage.getItem('devpilot.geminiApiKey'))
 
     function save() {
         const key = keyInput.trim()
@@ -1538,7 +1540,7 @@ function SettingsModal({ user, repoCount, onClose, onLogout, toast }) {
     return (
         <div className="overlay" onClick={onClose}>
             <div className="modal" role="dialog" aria-modal="true" aria-label="Settings"
-                 onClick={(event) => event.stopPropagation()}>
+                onClick={(event) => event.stopPropagation()}>
                 <div className="modal-head">
                     <div>
                         <h2>Settings</h2>
@@ -1575,6 +1577,39 @@ function SettingsModal({ user, repoCount, onClose, onLogout, toast }) {
                             Get a free key
                         </a>
                     </p>
+
+                    <div className="key-guide">
+                        <button type="button" className="key-guide-toggle"
+                            aria-expanded={showGuide}
+                            onClick={() => setShowGuide((prev) => !prev)}>
+                            <span>How to create a free Gemini API key</span>
+                            <span className="key-guide-chevron" aria-hidden="true">
+                                {showGuide ? '▾' : '▸'}
+                            </span>
+                        </button>
+                        {showGuide && (
+                            <div className="key-guide-body">
+                                <ol className="key-steps">
+                                    <li>
+                                        Open{' '}
+                                        <a href="https://aistudio.google.com/apikey"
+                                            target="_blank" rel="noreferrer">
+                                            Google AI Studio
+                                        </a>{' '}
+                                        (opens in a new tab).
+                                    </li>
+                                    <li>Sign in with your Google account.</li>
+                                    <li>Click <strong>Create API key</strong>.</li>
+                                    <li>Copy the key.</li>
+                                    <li>Paste it in the box above and click <strong>Save</strong>.</li>
+                                </ol>
+                                <p className="key-guide-note">
+                                    It is free. Your key stays only in your browser —
+                                    it is never shared or stored on our server.
+                                </p>
+                            </div>
+                        )}
+                    </div>
 
                     <div className="profile-mini">
                         <img className="avatar-img" src={user.avatarUrl} alt="" />
@@ -1691,7 +1726,7 @@ function FeedbackModal({ context, onClose, onBusyChange, toast }) {
     return (
         <div className="overlay" onClick={() => { if (!busy) onClose() }}>
             <div className="modal" role="dialog" aria-modal="true" aria-label="Report a bug / Feedback"
-                 onClick={(event) => event.stopPropagation()}>
+                onClick={(event) => event.stopPropagation()}>
                 <div className="modal-head">
                     <div>
                         <h2>Report a bug / Feedback</h2>
@@ -1700,7 +1735,7 @@ function FeedbackModal({ context, onClose, onBusyChange, toast }) {
                         </p>
                     </div>
                     <button type="button" className="icon-btn" title="Close" onClick={onClose}
-                            disabled={busy}>
+                        disabled={busy}>
                         <XIcon size={17} />
                     </button>
                 </div>
@@ -1726,8 +1761,8 @@ function FeedbackModal({ context, onClose, onBusyChange, toast }) {
                             <div className="field-group">
                                 <label className="field-label" htmlFor="feedback-type">Type</label>
                                 <select id="feedback-type" ref={firstFieldRef} className="field-input field-select"
-                                        value={type} disabled={busy}
-                                        onChange={(event) => setType(event.target.value)}>
+                                    value={type} disabled={busy}
+                                    onChange={(event) => setType(event.target.value)}>
                                     <option>Bug report</option>
                                     <option>Feature request</option>
                                     <option>Other</option>
@@ -1736,12 +1771,12 @@ function FeedbackModal({ context, onClose, onBusyChange, toast }) {
                             <div className="field-group">
                                 <label className="field-label" htmlFor="feedback-email">Your email (optional)</label>
                                 <input id="feedback-email" type="email"
-                                       className={`field-input${errors.email ? ' bad' : ''}`}
-                                       value={email} placeholder="you@example.com" disabled={busy}
-                                       onChange={(event) => {
-                                           setEmail(event.target.value)
-                                           setErrors((prev) => ({ ...prev, email: undefined }))
-                                       }} />
+                                    className={`field-input${errors.email ? ' bad' : ''}`}
+                                    value={email} placeholder="you@example.com" disabled={busy}
+                                    onChange={(event) => {
+                                        setEmail(event.target.value)
+                                        setErrors((prev) => ({ ...prev, email: undefined }))
+                                    }} />
                                 {errors.email
                                     ? <p className="field-msg bad">{errors.email}</p>
                                     : <p className="field-msg">Optional — only used to reply to you.</p>}
@@ -1749,13 +1784,13 @@ function FeedbackModal({ context, onClose, onBusyChange, toast }) {
                             <div className="field-group">
                                 <label className="field-label" htmlFor="feedback-message">Message</label>
                                 <textarea id="feedback-message" rows={5} maxLength={2000}
-                                          className={`field-input feedback-textarea${errors.message ? ' bad' : ''}`}
-                                          value={message} disabled={busy}
-                                          placeholder="What happened? Steps to reproduce help a lot."
-                                          onChange={(event) => {
-                                              setMessage(event.target.value)
-                                              setErrors((prev) => ({ ...prev, message: undefined }))
-                                          }} />
+                                    className={`field-input feedback-textarea${errors.message ? ' bad' : ''}`}
+                                    value={message} disabled={busy}
+                                    placeholder="What happened? Steps to reproduce help a lot."
+                                    onChange={(event) => {
+                                        setMessage(event.target.value)
+                                        setErrors((prev) => ({ ...prev, message: undefined }))
+                                    }} />
                                 <div className="feedback-foot-row">
                                     {errors.message
                                         ? <p className="field-msg bad">{errors.message}</p>
@@ -1765,7 +1800,7 @@ function FeedbackModal({ context, onClose, onBusyChange, toast }) {
                             </div>
                             {/* Honeypot: humans never see or fill this; bots do. */}
                             <input type="checkbox" name="botcheck" className="honeypot"
-                                   tabIndex={-1} autoComplete="off" aria-hidden="true" />
+                                tabIndex={-1} autoComplete="off" aria-hidden="true" />
                             {phase === 'error' && <p className="field-msg bad">{submitError}</p>}
                         </div>
                         <div className="modal-foot">
@@ -1802,7 +1837,7 @@ function CommandPalette({ items, onClose }) {
     return (
         <div className="overlay" onClick={onClose}>
             <div className="modal palette" role="dialog" aria-modal="true" aria-label="Command palette"
-                 onClick={(event) => event.stopPropagation()}>
+                onClick={(event) => event.stopPropagation()}>
                 <div className="palette-input-row">
                     <SearchIcon size={18} />
                     <input
@@ -1907,18 +1942,18 @@ function SourceDrawer({ source, repo, onClose }) {
                         <div className="file-code">
                             <table>
                                 <tbody>
-                                {lines.map((line, i) => {
-                                    const lineNo = i + 1
-                                    const highlighted = source.startLine
-                                        && lineNo >= source.startLine
-                                        && lineNo <= (source.endLine || source.startLine)
-                                    return (
-                                        <tr key={lineNo} className={highlighted ? 'hl' : ''}>
-                                            <td className="gutter">{lineNo}</td>
-                                            <td>{line || ' '}</td>
-                                        </tr>
-                                    )
-                                })}
+                                    {lines.map((line, i) => {
+                                        const lineNo = i + 1
+                                        const highlighted = source.startLine
+                                            && lineNo >= source.startLine
+                                            && lineNo <= (source.endLine || source.startLine)
+                                        return (
+                                            <tr key={lineNo} className={highlighted ? 'hl' : ''}>
+                                                <td className="gutter">{lineNo}</td>
+                                                <td>{line || ' '}</td>
+                                            </tr>
+                                        )
+                                    })}
                                 </tbody>
                             </table>
                         </div>
